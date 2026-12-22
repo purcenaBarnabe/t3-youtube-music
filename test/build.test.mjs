@@ -7,7 +7,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { build, DEFAULT_ASAR_PATH } from "../scripts/build.mjs";
-import { hasInjectedWidget, injectWidget, INJECTED_SNIPPET } from "../src/build/inject.mjs";
+import {
+  hasInjectedWidget,
+  injectWidget,
+  INJECTED_SNIPPET,
+} from "../src/build/inject.mjs";
 import { writeTestAsar } from "./helpers/asar-writer.mjs";
 
 function tempDir(t) {
@@ -17,11 +21,15 @@ function tempDir(t) {
 }
 
 function sha256(file) {
-  return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  return crypto
+    .createHash("sha256")
+    .update(fs.readFileSync(file))
+    .digest("hex");
 }
 
 test("injectWidget is idempotent and places assets in head", () => {
-  const html = "<!doctype html><html><head><title>T3</title></head><body><div id=root></div></body></html>";
+  const html =
+    "<!doctype html><html><head><title>T3</title></head><body><div id=root></div></body></html>";
   const once = injectWidget(html);
   const twice = injectWidget(once);
   assert.equal(once, twice);
@@ -29,7 +37,10 @@ test("injectWidget is idempotent and places assets in head", () => {
   assert.ok(twice.indexOf(INJECTED_SNIPPET) < twice.indexOf("</head>"));
   assert.ok(hasInjectedWidget(twice));
   assert.equal(hasInjectedWidget(html), false);
-  assert.throws(() => injectWidget("<html><body></body></html>"), /no <\/head>/);
+  assert.throws(
+    () => injectWidget("<html><body></body></html>"),
+    /no <\/head>/,
+  );
 });
 
 test("build extracts only the web dist, injects widget assets and keeps per-install secret", (t) => {
@@ -78,7 +89,9 @@ test("build extracts only the web dist, injects widget assets and keeps per-inst
   assert.ok(hasInjectedWidget(indexHtml));
   assert.ok(indexHtml.includes('<div id="root"></div>'));
   assert.equal(indexHtml.match(/t3-music:start/g).length, 1);
-  assert.ok(indexHtml.indexOf("/music/widget.css") < indexHtml.indexOf("</head>"));
+  assert.ok(
+    indexHtml.indexOf("/music/widget.css") < indexHtml.indexOf("</head>"),
+  );
 
   assert.ok(fs.existsSync(path.join(outDir, "music", "widget.js")));
   assert.ok(fs.existsSync(path.join(outDir, "music", "widget.css")));
@@ -87,10 +100,16 @@ test("build extracts only the web dist, injects widget assets and keeps per-inst
   assert.equal(config.port, 48222);
   assert.match(config.secret, /^[0-9a-f]{64}$/);
   assert.equal(fs.statSync(configFile).mode & 0o777, 0o600);
-  const configScript = fs.readFileSync(path.join(outDir, "music", "config.js"), "utf8");
+  const configScript = fs.readFileSync(
+    path.join(outDir, "music", "config.js"),
+    "utf8",
+  );
   assert.ok(configScript.includes(config.secret));
   assert.ok(configScript.includes(`"port":48222`));
-  assert.equal(fs.statSync(path.join(outDir, "music", "config.js")).mode & 0o777, 0o600);
+  assert.equal(
+    fs.statSync(path.join(outDir, "music", "config.js")).mode & 0o777,
+    0o600,
+  );
 
   // Rebuilding reuses the same per-install secret and produces a single injection.
   const second = build({ asarPath, outDir, configDir });
@@ -99,13 +118,21 @@ test("build extracts only the web dist, injects widget assets and keeps per-inst
   assert.equal(secondConfig.secret, config.secret);
   const secondIndex = fs.readFileSync(path.join(outDir, "index.html"), "utf8");
   assert.equal(secondIndex.match(/t3-music:start/g).length, 1);
-  assert.ok(!fs.readdirSync(path.dirname(outDir)).some((name) => name.includes(".staging-")));
+  assert.ok(
+    !fs
+      .readdirSync(path.dirname(outDir))
+      .some((name) => name.includes(".staging-")),
+  );
 });
 
 test("build fails clearly for missing asar or missing web dist", (t) => {
   const dir = tempDir(t);
   assert.throws(
-    () => build({ asarPath: path.join(dir, "missing.asar"), outDir: path.join(dir, "dist") }),
+    () =>
+      build({
+        asarPath: path.join(dir, "missing.asar"),
+        outDir: path.join(dir, "dist"),
+      }),
     /app\.asar was not found/,
   );
 
@@ -114,7 +141,12 @@ test("build fails clearly for missing asar or missing web dist", (t) => {
     files: { "apps/server/dist/server.mjs": "x" },
   });
   assert.throws(
-    () => build({ asarPath, outDir: path.join(dir, "dist"), configDir: path.join(dir, "cfg") }),
+    () =>
+      build({
+        asarPath,
+        outDir: path.join(dir, "dist"),
+        configDir: path.join(dir, "cfg"),
+      }),
     /Could not find apps\/server\/dist\/client/,
   );
   assert.equal(fs.existsSync(path.join(dir, "dist")), false);
@@ -130,7 +162,7 @@ test("build refuses unknown directories, symlinks and non-build targets before d
   writeTestAsar(asarPath, {
     files: {
       "apps/server/dist/client/index.html":
-        '<!doctype html><html><head><title>T3</title></head><body></body></html>',
+        "<!doctype html><html><head><title>T3</title></head><body></body></html>",
       "apps/server/dist/client/assets/main.js": "console.log('web');",
     },
   });
@@ -231,7 +263,7 @@ test("build accepts a minimal verified prior-build marker and refuses roots", (t
   writeTestAsar(asarPath, {
     files: {
       "apps/server/dist/client/index.html":
-        '<!doctype html><html><head><title>T3</title></head><body></body></html>',
+        "<!doctype html><html><head><title>T3</title></head><body></body></html>",
       "apps/server/dist/client/assets/main.js": "console.log('web');",
     },
   });
@@ -241,7 +273,9 @@ test("build accepts a minimal verified prior-build marker and refuses roots", (t
   fs.writeFileSync(path.join(prior, "music", "config.js"), "previous build");
   const result = build({ asarPath, outDir: prior, configDir });
   assert.equal(result.outDir, prior);
-  assert.ok(hasInjectedWidget(fs.readFileSync(path.join(prior, "index.html"), "utf8")));
+  assert.ok(
+    hasInjectedWidget(fs.readFileSync(path.join(prior, "index.html"), "utf8")),
+  );
   assert.equal(fs.existsSync(path.join(prior, "music", "widget.js")), true);
 
   assert.throws(
@@ -264,7 +298,10 @@ test("build accepts a minimal verified prior-build marker and refuses roots", (t
 
 test(
   "build works against the installed T3 Code (Beta) app.asar",
-  { skip: !fs.existsSync(DEFAULT_ASAR_PATH) && "T3 Code (Beta) is not installed" },
+  {
+    skip:
+      !fs.existsSync(DEFAULT_ASAR_PATH) && "T3 Code (Beta) is not installed",
+  },
   (t) => {
     const dir = tempDir(t);
     const outDir = path.join(dir, "dist");
@@ -280,7 +317,9 @@ test(
     assert.ok(fs.existsSync(path.join(outDir, "music", "config.js")));
     assert.equal(fs.existsSync(path.join(outDir, "server")), false);
     assert.equal(sha256(DEFAULT_ASAR_PATH), before);
-    const config = JSON.parse(fs.readFileSync(path.join(configDir, "bridge.json"), "utf8"));
+    const config = JSON.parse(
+      fs.readFileSync(path.join(configDir, "bridge.json"), "utf8"),
+    );
     assert.match(config.secret, /^[0-9a-f]{64}$/);
   },
 );

@@ -92,7 +92,8 @@
       if (track) return { phase: "track", track };
     }
     if (raw && raw.phase === "idle") return { phase: "idle", track: null };
-    if (raw && raw.phase === "starting") return { phase: "starting", track: null };
+    if (raw && raw.phase === "starting")
+      return { phase: "starting", track: null };
     if (raw && raw.phase === "closed") return { phase: "closed", track: null };
     if (raw && raw.phase === "error") {
       const message =
@@ -338,9 +339,7 @@
     if (state.phase === "idle") return "idle";
     const track = state.track;
     const hasImage =
-      track &&
-      track.artworkUrl &&
-      failedArtworkUrl !== track.artworkUrl
+      track && track.artworkUrl && failedArtworkUrl !== track.artworkUrl
         ? "image"
         : "glyph";
     return [
@@ -356,7 +355,8 @@
 
   function updateProgress() {
     if (!progressFill) return;
-    const track = snapshot && snapshot.phase === "track" ? snapshot.track : null;
+    const track =
+      snapshot && snapshot.phase === "track" ? snapshot.track : null;
     const progress =
       track && track.durationMs > 0
         ? Math.min(Math.max(track.positionMs / track.durationMs, 0), 1)
@@ -527,9 +527,7 @@
   async function runCommand(command) {
     if (typeof command !== "string" || !COMMANDS.has(command)) return;
     const wasClosed =
-      !snapshot ||
-      snapshot.phase === "closed" ||
-      snapshot.phase === "error";
+      !snapshot || snapshot.phase === "closed" || snapshot.phase === "error";
     if (command === "open" && wasClosed) {
       setSnapshot({ phase: "starting", track: null });
     }

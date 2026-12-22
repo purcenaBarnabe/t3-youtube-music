@@ -43,15 +43,28 @@ test("config rejects malformed secrets, ports and invalid JSON", (t) => {
     const dir = path.join(root, crypto.randomUUID());
     fs.mkdirSync(dir, { recursive: true });
     const file = configFilePath(dir);
-    fs.writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value));
+    fs.writeFileSync(
+      file,
+      typeof value === "string" ? value : JSON.stringify(value),
+    );
     return () => loadConfig({ configDir: dir });
   };
   assert.throws(load({ port: 47823, secret: "short" }), /secret must be/);
-  assert.throws(load({ port: 80, secret: "a".repeat(64) }), /Invalid T3 Music bridge port/);
-  assert.throws(load({ port: 47900, secret: "z".repeat(64) }), /secret must be/);
+  assert.throws(
+    load({ port: 80, secret: "a".repeat(64) }),
+    /Invalid T3 Music bridge port/,
+  );
+  assert.throws(
+    load({ port: 47900, secret: "z".repeat(64) }),
+    /secret must be/,
+  );
   assert.throws(load("{not-json"), /Could not read T3 Music config/);
   assert.throws(
-    () => loadOrCreateConfig({ configDir: path.join(root, "x"), env: { T3_MUSIC_PORT: "99999" } }),
+    () =>
+      loadOrCreateConfig({
+        configDir: path.join(root, "x"),
+        env: { T3_MUSIC_PORT: "99999" },
+      }),
     /Invalid T3 Music bridge port/,
   );
 });

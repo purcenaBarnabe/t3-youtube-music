@@ -18,7 +18,9 @@ function escapeRegExp(value) {
  */
 export function injectWidget(html) {
   if (typeof html !== "string" || !html.includes("</head>")) {
-    throw new Error("T3 web index.html has no </head> to inject the music player into");
+    throw new Error(
+      "T3 web index.html has no </head> to inject the music player into",
+    );
   }
   const blockPattern = new RegExp(
     `${escapeRegExp(INJECT_START)}[\\s\\S]*?${escapeRegExp(INJECT_END)}[^\\S\\r\\n]*\\r?\\n?`,

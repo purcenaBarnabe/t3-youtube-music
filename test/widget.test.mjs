@@ -8,8 +8,14 @@ import { JSDOM } from "jsdom";
 import { waitFor } from "./helpers/http.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const WIDGET_SOURCE = fs.readFileSync(path.join(ROOT, "src/widget/widget.js"), "utf8");
-const WIDGET_CSS = fs.readFileSync(path.join(ROOT, "src/widget/widget.css"), "utf8");
+const WIDGET_SOURCE = fs.readFileSync(
+  path.join(ROOT, "src/widget/widget.js"),
+  "utf8",
+);
+const WIDGET_CSS = fs.readFileSync(
+  path.join(ROOT, "src/widget/widget.css"),
+  "utf8",
+);
 const SECRET = "12".repeat(32);
 const PORT = 47823;
 
@@ -128,9 +134,14 @@ test("widget mounts directly above the installed sidebar footer and shows the cl
   assert.ok(root, "widget root mounts synchronously before React finishes");
   assert.equal(root.parentElement, footer.parentElement);
   assert.equal(root.nextElementSibling, footer);
-  assert.equal(root.previousElementSibling?.getAttribute("data-slot"), "sidebar-content");
+  assert.equal(
+    root.previousElementSibling?.getAttribute("data-slot"),
+    "sidebar-content",
+  );
 
-  await waitFor(() => !root.hidden && root.textContent.includes("Open YouTube Music"));
+  await waitFor(
+    () => !root.hidden && root.textContent.includes("Open YouTube Music"),
+  );
   const row = root.querySelector(".t3m-slim-row");
   assert.equal(row.tagName, "BUTTON");
   assert.equal(row.getAttribute("data-t3m-command"), "open");
@@ -154,7 +165,9 @@ test("widget lazily opens on click, renders metadata/controls/progress and sends
 
   root.querySelector(".t3m-slim-row").click();
   await waitFor(() =>
-    bridge.calls.some((call) => call.method === "POST" && call.path === "/command"),
+    bridge.calls.some(
+      (call) => call.method === "POST" && call.path === "/command",
+    ),
   );
   const openCall = bridge.calls.find(
     (call) => call.method === "POST" && call.body?.command === "open",
@@ -162,9 +175,10 @@ test("widget lazily opens on click, renders metadata/controls/progress and sends
   assert.deepEqual(openCall.body, { command: "open" });
   assert.equal(openCall.headers["X-T3-Music-Secret"], SECRET);
   assert.equal(openCall.headers["Content-Type"], "application/json");
-  await waitFor(() =>
-    root.textContent.includes("Opening YouTube Music") &&
-    root.querySelector(".t3m-slim-row-static"),
+  await waitFor(
+    () =>
+      root.textContent.includes("Opening YouTube Music") &&
+      root.querySelector(".t3m-slim-row-static"),
   );
   assert.equal(root.querySelector("button.t3m-slim-row"), null);
 
@@ -180,36 +194,57 @@ test("widget lazily opens on click, renders metadata/controls/progress and sends
       durationMs: 120000,
     },
   });
-  await waitFor(() => root.querySelector(".t3m-title")?.textContent === "Song One");
+  await waitFor(
+    () => root.querySelector(".t3m-title")?.textContent === "Song One",
+  );
   assert.equal(root.querySelector(".t3m-artist").textContent, "Artist One");
   const image = root.querySelector(".t3m-artwork-image");
   assert.ok(image);
   assert.equal(image.getAttribute("src"), artworkUrl);
   const fill = root.querySelector(".t3m-progress-fill");
   assert.equal(fill.style.transform, "scaleX(0.25)");
-  assert.ok(root.querySelector(".t3m-progress").getAttribute("aria-hidden") === "true");
+  assert.ok(
+    root.querySelector(".t3m-progress").getAttribute("aria-hidden") === "true",
+  );
 
   const buttons = Array.from(root.querySelectorAll(".t3m-icon-button"));
   assert.deepEqual(
     buttons.map((button) => button.getAttribute("aria-label")),
     ["Previous", "Pause", "Next"],
   );
-  assert.ok(root.querySelector('[data-t3m-command="playpause"]').classList.contains("t3m-icon-button-primary"));
+  assert.ok(
+    root
+      .querySelector('[data-t3m-command="playpause"]')
+      .classList.contains("t3m-icon-button-primary"),
+  );
 
   buttons[0].click();
   await waitFor(() =>
     bridge.calls.some((call) => call.body?.command === "previous"),
   );
-  const previousCall = bridge.calls.find((call) => call.body?.command === "previous");
+  const previousCall = bridge.calls.find(
+    (call) => call.body?.command === "previous",
+  );
   assert.deepEqual(previousCall.body, { command: "previous" });
   assert.equal(previousCall.headers["X-T3-Music-Secret"], SECRET);
 
   root.querySelector('[data-t3m-command="playpause"]').click();
-  await waitFor(() => root.querySelector('[data-t3m-command="playpause"]').getAttribute("aria-label") === "Play");
-  assert.ok(root.querySelector('[data-t3m-command="playpause"]').classList.contains("t3m-icon-button-primary"));
+  await waitFor(
+    () =>
+      root
+        .querySelector('[data-t3m-command="playpause"]')
+        .getAttribute("aria-label") === "Play",
+  );
+  assert.ok(
+    root
+      .querySelector('[data-t3m-command="playpause"]')
+      .classList.contains("t3m-icon-button-primary"),
+  );
 
   root.querySelector('[data-t3m-command="next"]').click();
-  await waitFor(() => bridge.calls.some((call) => call.body?.command === "next"));
+  await waitFor(() =>
+    bridge.calls.some((call) => call.body?.command === "next"),
+  );
 
   // Progress updates in place without rebuilding the artwork node.
   const sameImage = root.querySelector(".t3m-artwork-image");
@@ -224,7 +259,11 @@ test("widget lazily opens on click, renders metadata/controls/progress and sends
       durationMs: 120000,
     },
   });
-  await waitFor(() => root.querySelector(".t3m-progress-fill").style.transform === "scaleX(0.75)");
+  await waitFor(
+    () =>
+      root.querySelector(".t3m-progress-fill").style.transform ===
+      "scaleX(0.75)",
+  );
   assert.equal(root.querySelector(".t3m-artwork-image"), sameImage);
 });
 
@@ -249,13 +288,20 @@ test("widget falls back to glyph on artwork error and hides when bridge is unava
   image.dispatchEvent(new window.Event("error"));
   await waitFor(() => !root.querySelector(".t3m-artwork-image"));
   assert.ok(root.querySelector(".t3m-artwork svg.t3m-glyph"));
-  assert.equal(root.querySelector(".t3m-progress-fill").style.transform, "scaleX(0)");
+  assert.equal(
+    root.querySelector(".t3m-progress-fill").style.transform,
+    "scaleX(0)",
+  );
 
   bridge.setFailing(true);
   await waitFor(() => root.hidden && root.childNodes.length === 0);
   bridge.setFailing(false);
   bridge.setState({ phase: "idle", track: null });
-  await waitFor(() => !root.hidden && root.querySelector(".t3m-title")?.textContent === "Nothing playing");
+  await waitFor(
+    () =>
+      !root.hidden &&
+      root.querySelector(".t3m-title")?.textContent === "Nothing playing",
+  );
   assert.equal(root.querySelector(".t3m-artist"), null);
   assert.equal(root.querySelector(".t3m-progress"), null);
   assert.equal(root.querySelectorAll(".t3m-icon-button").length, 3);
@@ -365,7 +411,8 @@ test("widget renders artwork only from allowed Google/YouTube CDN hosts", async 
     await waitFor(
       () =>
         root.querySelector(".t3m-title")?.textContent === name &&
-        root.querySelector(".t3m-artwork-image")?.getAttribute("src") === artworkUrl,
+        root.querySelector(".t3m-artwork-image")?.getAttribute("src") ===
+          artworkUrl,
     );
   }
 });
@@ -378,7 +425,11 @@ test("widget remounts above the footer after React removes it or replaces the si
   root.remove();
   await waitFor(() => {
     const footer = footerOf(document);
-    return root.isConnected && root.parentElement === footer.parentElement && root.nextElementSibling === footer;
+    return (
+      root.isConnected &&
+      root.parentElement === footer.parentElement &&
+      root.nextElementSibling === footer
+    );
   });
   assert.equal(document.querySelectorAll("#t3-music-player").length, 1);
   assert.equal(document.getElementById("t3-music-player"), root);
@@ -412,7 +463,11 @@ test("widget remounts above the footer after React removes it or replaces the si
 
   // State continues polling through remounts.
   bridge.setState({ phase: "closed", track: null });
-  await waitFor(() => root.querySelector(".t3m-slim-row")?.textContent.includes("Open YouTube Music"));
+  await waitFor(() =>
+    root
+      .querySelector(".t3m-slim-row")
+      ?.textContent.includes("Open YouTube Music"),
+  );
 });
 
 test("widget stays disabled without a valid per-install config or secret", async (t) => {
@@ -438,10 +493,16 @@ test("widget CSS follows T3 sidebar theme tokens and SpotifyMiniPlayer proportio
   assert.match(WIDGET_CSS, /\[data-collapsible="icon"\] #t3-music-player/);
   assert.match(WIDGET_CSS, /\.t3m-slim-row\s*\{[^}]*height:\s*2rem/s);
   assert.match(WIDGET_CSS, /\.t3m-slim-row\s*\{[^}]*font-size:\s*0\.75rem/s);
-  assert.match(WIDGET_CSS, /\.t3m-artwork\s*\{[^}]*width:\s*2rem;[^}]*height:\s*2rem/s);
+  assert.match(
+    WIDGET_CSS,
+    /\.t3m-artwork\s*\{[^}]*width:\s*2rem;[^}]*height:\s*2rem/s,
+  );
   assert.match(WIDGET_CSS, /\.t3m-title\s*\{[^}]*font-size:\s*0\.75rem/s);
   assert.match(WIDGET_CSS, /\.t3m-artist\s*\{[^}]*font-size:\s*0\.6875rem/s);
   assert.match(WIDGET_CSS, /\.t3m-progress\s*\{[^}]*height:\s*0\.125rem/s);
-  assert.match(WIDGET_CSS, /\.t3m-progress-fill\s*\{[^}]*transform-origin:\s*left center/s);
+  assert.match(
+    WIDGET_CSS,
+    /\.t3m-progress-fill\s*\{[^}]*transform-origin:\s*left center/s,
+  );
   assert.doesNotMatch(WIDGET_CSS, /#[0-9a-fA-F]{3,6}\b/);
 });

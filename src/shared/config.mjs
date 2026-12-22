@@ -8,7 +8,9 @@ export const SECRET_HEADER = "x-t3-music-secret";
 export const CONFIG_FILE_NAME = "bridge.json";
 
 export function defaultConfigDir(env = process.env) {
-  return env.T3_MUSIC_CONFIG_DIR || path.join(os.homedir(), ".config", "t3-music");
+  return (
+    env.T3_MUSIC_CONFIG_DIR || path.join(os.homedir(), ".config", "t3-music")
+  );
 }
 
 export function defaultProfileDir(env = process.env) {
@@ -35,7 +37,10 @@ function validateConfig(value, file) {
     throw new Error(`Invalid T3 Music config at ${file}: expected an object`);
   }
   const port = normalizePort(value.port);
-  if (typeof value.secret !== "string" || !/^[0-9a-f]{64}$/i.test(value.secret)) {
+  if (
+    typeof value.secret !== "string" ||
+    !/^[0-9a-f]{64}$/i.test(value.secret)
+  ) {
     throw new Error(
       `Invalid T3 Music config at ${file}: secret must be a 64-character hex string`,
     );
@@ -43,14 +48,19 @@ function validateConfig(value, file) {
   return { port, secret: value.secret.toLowerCase() };
 }
 
-export function loadConfig({ configDir = defaultConfigDir(), env = process.env } = {}) {
+export function loadConfig({
+  configDir = defaultConfigDir(),
+  env = process.env,
+} = {}) {
   const file = configFilePath(configDir);
   if (!fs.existsSync(file)) return null;
   let parsed;
   try {
     parsed = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (error) {
-    throw new Error(`Could not read T3 Music config at ${file}: ${error.message}`);
+    throw new Error(
+      `Could not read T3 Music config at ${file}: ${error.message}`,
+    );
   }
   return validateConfig(parsed, file);
 }
@@ -75,7 +85,9 @@ export function loadOrCreateConfig({
     secret: crypto.randomBytes(32).toString("hex"),
   };
   const file = configFilePath(configDir);
-  fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, {
+    mode: 0o600,
+  });
   try {
     fs.chmodSync(file, 0o600);
   } catch {

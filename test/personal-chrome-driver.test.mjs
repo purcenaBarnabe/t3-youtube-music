@@ -5,10 +5,7 @@ import {
   buildOpenArgs,
   createPersonalChromeDriver,
 } from "../src/bridge/personal-chrome-driver.mjs";
-import {
-  CONTROL_SELECTORS,
-  MUSIC_URL,
-} from "../src/bridge/youtube-music.mjs";
+import { CONTROL_SELECTORS, MUSIC_URL } from "../src/bridge/youtube-music.mjs";
 
 const WINDOW_ID = "654534898";
 const TAB_ID = "981234567";
@@ -239,7 +236,11 @@ test("setup error maps to SETUP_REQUIRED and retry reuses the tracked tab", asyn
   assert.equal(error.code, "SETUP_REQUIRED");
   assert.equal(error.userMessage, "Allow JS from Apple Events");
   assert.match(error.message, /Allow JavaScript from Apple Events/);
-  assert.equal(driver.isOpen(), true, "keeps tracking the tab after setup error");
+  assert.equal(
+    driver.isOpen(),
+    true,
+    "keeps tracking the tab after setup error",
+  );
   assert.equal(harness.openCalls.length, 1);
   assert.equal(harness.callsOf("activate-tab").length, 0);
 
@@ -370,10 +371,7 @@ test("readState recognizes all tab-gone osascript error shapes", async () => {
   for (const stderr of variants) {
     const harness = createHarness({
       list: [tabLine(WINDOW_ID, TAB_ID)],
-      execute: [
-        '{"phase":"idle","track":null}',
-        osascriptError({ stderr }),
-      ],
+      execute: ['{"phase":"idle","track":null}', osascriptError({ stderr })],
     });
     const driver = createDriver(harness);
     await driver.readState();
@@ -419,7 +417,9 @@ test("command clicks the known control selectors and returns when clicked", asyn
       );
     }
     assert.match(js, /document\.querySelector/);
-    assert.ok(js.includes('el.closest("button, tp-yt-paper-icon-button") || el'));
+    assert.ok(
+      js.includes('el.closest("button, tp-yt-paper-icon-button") || el'),
+    );
     assert.ok(js.includes('"clicked"'));
   }
 });
@@ -475,10 +475,7 @@ test("command clears tracking and reports closed when the tab is gone", async ()
     stderr:
       "execution error: Google Chrome got an error: Can't get tab id 981234567 of window id 654534898. (-1728)",
   });
-  const cases = [
-    [gone],
-    ["missing", gone],
-  ];
+  const cases = [[gone], ["missing", gone]];
   for (const entries of cases) {
     const harness = createHarness({
       list: [tabLine(WINDOW_ID, TAB_ID)],
@@ -543,10 +540,7 @@ test("bringToFront verifies the tracked tab and activates it or clears tracking 
 
 test("bringToFront clears stale tracking even if another YouTube Music tab exists", async () => {
   const harness = createHarness({
-    list: [
-      tabLine(WINDOW_ID, TAB_ID),
-      tabLine(OTHER_WINDOW_ID, OTHER_TAB_ID),
-    ],
+    list: [tabLine(WINDOW_ID, TAB_ID), tabLine(OTHER_WINDOW_ID, OTHER_TAB_ID)],
     execute: ['{"phase":"idle","track":null}'],
   });
   const driver = createDriver(harness);

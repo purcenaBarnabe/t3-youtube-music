@@ -162,7 +162,9 @@ export function createChromeDriver(options = {}) {
     profileDir,
     isOpen() {
       return Boolean(
-        context && page && !(typeof page.isClosed === "function" && page.isClosed()),
+        context &&
+        page &&
+        !(typeof page.isClosed === "function" && page.isClosed()),
       );
     },
     onClose(listener) {

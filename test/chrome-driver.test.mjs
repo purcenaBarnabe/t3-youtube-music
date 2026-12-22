@@ -20,7 +20,11 @@ function createFakePage() {
   const listeners = new Map();
   const frame = {};
   const clicks = [];
-  const available = new Set(["#previous-button", "#play-pause-button", "#next-button"]);
+  const available = new Set([
+    "#previous-button",
+    "#play-pause-button",
+    "#next-button",
+  ]);
   const page = {
     urlValue: "about:blank",
     closed: false,
@@ -115,7 +119,10 @@ function createFakeContext(pageFactory = createFakePage) {
   return state;
 }
 
-function createFakeChromium({ contextFactory = createFakeContext, failedLaunches = 0 } = {}) {
+function createFakeChromium({
+  contextFactory = createFakeContext,
+  failedLaunches = 0,
+} = {}) {
   const launches = [];
   let remainingFailures = failedLaunches;
   return {
@@ -168,7 +175,9 @@ test("launch options use headed persistent Chrome without manual debugging flags
     assert.equal(options.viewport, null);
     assert.equal(options.acceptDownloads, false);
     assert.deepEqual(options.args, [...LAUNCH_ARGS]);
-    assert.ok(options.args.includes("--autoplay-policy=no-user-gesture-required"));
+    assert.ok(
+      options.args.includes("--autoplay-policy=no-user-gesture-required"),
+    );
     // Playwright adds --remote-debugging-pipe itself and rejects it in user args.
     assert.equal(
       options.args.some((arg) => arg.includes("remote-debugging")),
@@ -187,8 +196,10 @@ test("launch options use headed persistent Chrome without manual debugging flags
     assert.equal(executable.executablePath, "/custom/chrome");
     assert.equal(executable.channel, undefined);
   } finally {
-    if (previousChannel !== undefined) process.env.T3_MUSIC_CHROME_CHANNEL = previousChannel;
-    if (previousExecutable !== undefined) process.env.T3_MUSIC_CHROME_EXECUTABLE = previousExecutable;
+    if (previousChannel !== undefined)
+      process.env.T3_MUSIC_CHROME_CHANNEL = previousChannel;
+    if (previousExecutable !== undefined)
+      process.env.T3_MUSIC_CHROME_EXECUTABLE = previousExecutable;
   }
 });
 
@@ -226,7 +237,10 @@ test("Chrome driver is lazy, opens music.youtube.com, controls playback and reco
   );
   assert.equal(driver.isOpen(), true);
   const page = contexts[0].page;
-  assert.deepEqual(page.gotoLog.map((entry) => entry.url), ["https://music.youtube.com/"]);
+  assert.deepEqual(
+    page.gotoLog.map((entry) => entry.url),
+    ["https://music.youtube.com/"],
+  );
   assert.equal(page.waitForSelectorLog[0].selector, "ytmusic-player-bar");
   assert.equal(page.bringToFrontCalls, 1, "launch brings the window to front");
 
@@ -257,7 +271,9 @@ test("Chrome driver is lazy, opens music.youtube.com, controls playback and reco
   // allows subresources and music.youtube.com navigations.
   const routeHandler = contexts[0].routes["**/*"];
   assert.equal(typeof routeHandler, "function");
-  const evilNav = makeRoute("https://evil.example/", { frame: page.mainFrame() });
+  const evilNav = makeRoute("https://evil.example/", {
+    frame: page.mainFrame(),
+  });
   await routeHandler(evilNav);
   assert.deepEqual(evilNav.calls.abort, ["blockedbyclient"]);
   assert.deepEqual(evilNav.calls.continue, []);
@@ -308,7 +324,11 @@ test("Chrome driver is lazy, opens music.youtube.com, controls playback and reco
   await driver.close();
   assert.equal(driver.isOpen(), false);
   assert.equal(contexts[2].closeCalls, 1);
-  assert.equal(closedEvents.length, 2, "explicit close does not emit a spurious close event");
+  assert.equal(
+    closedEvents.length,
+    2,
+    "explicit close does not emit a spurious close event",
+  );
 });
 
 test("Chrome driver treats bringToFront failures as best-effort", async (t) => {
@@ -349,5 +369,8 @@ test("Chrome driver cleans up failed launches and supports executable/channel ov
   assert.equal(driver.isOpen(), true);
   assert.equal(fake.launches.length, 2);
 
-  assert.throws(() => createChromeDriver({}), /requires a persistent profileDir/);
+  assert.throws(
+    () => createChromeDriver({}),
+    /requires a persistent profileDir/,
+  );
 });

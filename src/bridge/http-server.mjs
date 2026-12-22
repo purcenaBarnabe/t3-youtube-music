@@ -25,7 +25,8 @@ export function isAllowedOrigin(origin) {
 }
 
 function secretsMatch(received, expected) {
-  if (typeof received !== "string" || typeof expected !== "string") return false;
+  if (typeof received !== "string" || typeof expected !== "string")
+    return false;
   const a = Buffer.from(received, "utf8");
   const b = Buffer.from(expected, "utf8");
   if (a.length !== b.length) return false;
@@ -122,13 +123,13 @@ function readJsonBody(req) {
   });
 }
 
-export function createBridgeServer({
-  bridge,
-  config,
-  logger = console,
-} = {}) {
+export function createBridgeServer({ bridge, config, logger = console } = {}) {
   if (!bridge) throw new Error("createBridgeServer requires a bridge");
-  if (!config || !Number.isInteger(config.port) || typeof config.secret !== "string") {
+  if (
+    !config ||
+    !Number.isInteger(config.port) ||
+    typeof config.secret !== "string"
+  ) {
     throw new Error("createBridgeServer requires a valid config");
   }
 

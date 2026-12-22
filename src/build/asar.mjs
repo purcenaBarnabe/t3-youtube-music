@@ -38,7 +38,11 @@ export function openAsar(asarPath) {
     } catch (error) {
       throw new Error(`Invalid ASAR header JSON: ${error.message}`);
     }
-    if (tree === null || typeof tree !== "object" || typeof tree.files !== "object") {
+    if (
+      tree === null ||
+      typeof tree !== "object" ||
+      typeof tree.files !== "object"
+    ) {
       throw new Error(`Invalid ASAR file tree: ${asarPath}`);
     }
     const dataOffset = 8 + headerPickleSize;
@@ -60,7 +64,8 @@ export function closeAsar(asar) {
 export function getNode(asar, parts) {
   let node = asar.tree;
   for (const part of parts) {
-    if (!node || typeof node.files !== "object" || !node.files[part]) return null;
+    if (!node || typeof node.files !== "object" || !node.files[part])
+      return null;
     node = node.files[part];
   }
   return node;
@@ -71,7 +76,11 @@ function assertSafeRelativePath(relativePath) {
     throw new Error(`Unsafe ASAR entry path: ${relativePath}`);
   }
   const normalized = path.posix.normalize(relativePath.replaceAll("\\", "/"));
-  if (normalized.startsWith("../") || normalized === ".." || normalized.includes("/../")) {
+  if (
+    normalized.startsWith("../") ||
+    normalized === ".." ||
+    normalized.includes("/../")
+  ) {
     throw new Error(`Unsafe ASAR entry path: ${relativePath}`);
   }
   return normalized;
@@ -91,7 +100,12 @@ export function listFiles(node, base = "") {
   return out;
 }
 
-export function extractNode(asar, node, destinationDir, { archivePath = [] } = {}) {
+export function extractNode(
+  asar,
+  node,
+  destinationDir,
+  { archivePath = [] } = {},
+) {
   fs.mkdirSync(destinationDir, { recursive: true });
   const unpackedRoot = `${asar.asarPath}.unpacked`;
   let files = 0;
@@ -102,7 +116,9 @@ export function extractNode(asar, node, destinationDir, { archivePath = [] } = {
     const resolved = path.resolve(target);
     const rootResolved = path.resolve(destinationDir) + path.sep;
     if (!resolved.startsWith(rootResolved)) {
-      throw new Error(`Refusing to extract outside destination: ${relativePath}`);
+      throw new Error(
+        `Refusing to extract outside destination: ${relativePath}`,
+      );
     }
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
 
@@ -124,12 +140,18 @@ export function extractNode(asar, node, destinationDir, { archivePath = [] } = {
         throw new Error(`Missing unpacked ASAR file: ${relativePath}`);
       }
       if (!stat.isFile() || stat.size !== size) {
-        throw new Error(`Unpacked ASAR file does not match header: ${relativePath}`);
+        throw new Error(
+          `Unpacked ASAR file does not match header: ${relativePath}`,
+        );
       }
       fs.copyFileSync(source, resolved);
     } else {
       const offset = Number(entry.offset);
-      if (!Number.isSafeInteger(offset) || offset < 0 || offset + size > asar.dataSize) {
+      if (
+        !Number.isSafeInteger(offset) ||
+        offset < 0 ||
+        offset + size > asar.dataSize
+      ) {
         throw new Error(`Invalid offset for ASAR entry: ${relativePath}`);
       }
       const buffer = Buffer.alloc(size);

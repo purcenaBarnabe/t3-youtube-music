@@ -222,8 +222,7 @@ export function createPersonalChromeDriver(options = {}) {
   const findPollMs = options.findPollMs ?? 500;
   const runAppleScript = options.runAppleScript ?? defaultRunAppleScript;
   const openUrl =
-    options.openUrl ??
-    createDefaultOpenUrl({ appName, profileDirectory });
+    options.openUrl ?? createDefaultOpenUrl({ appName, profileDirectory });
 
   let tracked = null;
   let openingPromise = null;
@@ -280,11 +279,7 @@ export function createPersonalChromeDriver(options = {}) {
   async function executeJs(tab, js) {
     let raw;
     try {
-      raw = await runAppleScript(EXECUTE_SCRIPT, [
-        tab.windowId,
-        tab.tabId,
-        js,
-      ]);
+      raw = await runAppleScript(EXECUTE_SCRIPT, [tab.windowId, tab.tabId, js]);
     } catch (error) {
       if (isJavaScriptDisabledError(error)) throw createSetupError(error);
       if (isTabGoneError(error)) {
@@ -368,8 +363,7 @@ export function createPersonalChromeDriver(options = {}) {
     const current = tracked;
     const tabs = await listTabs();
     const stillThere = tabs.some(
-      (tab) =>
-        tab.windowId === current.windowId && tab.tabId === current.tabId,
+      (tab) => tab.windowId === current.windowId && tab.tabId === current.tabId,
     );
     if (!stillThere) {
       clearTracking(current);

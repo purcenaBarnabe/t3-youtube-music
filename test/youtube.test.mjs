@@ -38,12 +38,24 @@ function stateOf(html) {
 
 test("URL guard allows only https://music.youtube.com", () => {
   assert.equal(isAllowedMusicUrl("https://music.youtube.com/"), true);
-  assert.equal(isAllowedMusicUrl("https://music.youtube.com/watch?v=abc&list=xyz"), true);
-  assert.equal(isAllowedMusicUrl("https://music.youtube.com:443/library"), true);
+  assert.equal(
+    isAllowedMusicUrl("https://music.youtube.com/watch?v=abc&list=xyz"),
+    true,
+  );
+  assert.equal(
+    isAllowedMusicUrl("https://music.youtube.com:443/library"),
+    true,
+  );
   assert.equal(isAllowedMusicUrl("http://music.youtube.com/"), false);
   assert.equal(isAllowedMusicUrl("https://evil.example/"), false);
-  assert.equal(isAllowedMusicUrl("https://music.youtube.com.evil.example/"), false);
-  assert.equal(isAllowedMusicUrl("https://user:pass@music.youtube.com/"), false);
+  assert.equal(
+    isAllowedMusicUrl("https://music.youtube.com.evil.example/"),
+    false,
+  );
+  assert.equal(
+    isAllowedMusicUrl("https://user:pass@music.youtube.com/"),
+    false,
+  );
   assert.equal(isAllowedMusicUrl("javascript:alert(1)"), false);
   assert.equal(isAllowedMusicUrl("file:///etc/passwd"), false);
   assert.equal(isAllowedMusicUrl(""), false);
@@ -90,7 +102,10 @@ test("prefers video element time/isPlaying and falls back to mediaSession metada
   assert.equal(videoState.track.isPlaying, true);
 
   Object.defineProperty(video, "paused", { value: true, configurable: true });
-  assert.equal(extractStateFromDocument(dom.window.document, dom.window).track.isPlaying, false);
+  assert.equal(
+    extractStateFromDocument(dom.window.document, dom.window).track.isPlaying,
+    false,
+  );
 
   const noPlayer = domFrom("<!doctype html><html><body></body></html>");
   Object.defineProperty(noPlayer.window.navigator, "mediaSession", {
@@ -110,7 +125,10 @@ test("prefers video element time/isPlaying and falls back to mediaSession metada
   assert.equal(mediaState.phase, "track");
   assert.equal(mediaState.track.name, "Media Song");
   assert.equal(mediaState.track.artist, "Media Artist");
-  assert.equal(mediaState.track.artworkUrl, "https://yt3.googleusercontent.com/media.jpg");
+  assert.equal(
+    mediaState.track.artworkUrl,
+    "https://yt3.googleusercontent.com/media.jpg",
+  );
   assert.equal(mediaState.track.isPlaying, false);
 });
 
@@ -128,14 +146,22 @@ test("finds artwork inside YouTube Music's open shadow img host", () => {
   img.setAttribute("src", "https://lh3.googleusercontent.com/shadow-art");
   shadow.appendChild(img);
   const state = extractStateFromDocument(dom.window.document, dom.window);
-  assert.equal(state.track.artworkUrl, "https://lh3.googleusercontent.com/shadow-art");
+  assert.equal(
+    state.track.artworkUrl,
+    "https://lh3.googleusercontent.com/shadow-art",
+  );
 });
 
 test("returns idle for empty player and rejects unsafe artwork URLs", () => {
-  assert.deepEqual(stateOf("<!doctype html><html><body><ytmusic-player-bar></ytmusic-player-bar></body></html>"), {
-    phase: "idle",
-    track: null,
-  });
+  assert.deepEqual(
+    stateOf(
+      "<!doctype html><html><body><ytmusic-player-bar></ytmusic-player-bar></body></html>",
+    ),
+    {
+      phase: "idle",
+      track: null,
+    },
+  );
   assert.deepEqual(stateOf("<!doctype html><html><body></body></html>"), {
     phase: "idle",
     track: null,
@@ -169,13 +195,28 @@ test("artwork allowlist restricts extraction to expected Google/YouTube CDN host
     </body></html>`);
 
   const allowed = [
-    ["https://lh1.googleusercontent.com/a", "https://lh1.googleusercontent.com/a"],
-    ["https://lh3.googleusercontent.com/a", "https://lh3.googleusercontent.com/a"],
-    ["https://lh6.googleusercontent.com/a", "https://lh6.googleusercontent.com/a"],
-    ["https://yt3.googleusercontent.com/a", "https://yt3.googleusercontent.com/a"],
+    [
+      "https://lh1.googleusercontent.com/a",
+      "https://lh1.googleusercontent.com/a",
+    ],
+    [
+      "https://lh3.googleusercontent.com/a",
+      "https://lh3.googleusercontent.com/a",
+    ],
+    [
+      "https://lh6.googleusercontent.com/a",
+      "https://lh6.googleusercontent.com/a",
+    ],
+    [
+      "https://yt3.googleusercontent.com/a",
+      "https://yt3.googleusercontent.com/a",
+    ],
     ["https://yt3.ggpht.com/a", "https://yt3.ggpht.com/a"],
     ["https://i.ytimg.com/vi/x/hq.jpg", "https://i.ytimg.com/vi/x/hq.jpg"],
-    ["https://img.youtube.com/vi/x/hq.jpg", "https://img.youtube.com/vi/x/hq.jpg"],
+    [
+      "https://img.youtube.com/vi/x/hq.jpg",
+      "https://img.youtube.com/vi/x/hq.jpg",
+    ],
     [
       "https://lh3.googleusercontent.com:443/a",
       "https://lh3.googleusercontent.com/a",
@@ -208,11 +249,10 @@ test("readStateFromPage serializes extraction for page.evaluate and sanitizes ou
   const page = {
     async evaluate(expression) {
       assert.equal(typeof expression, "string");
-      return new Function(
-        "document",
-        "window",
-        `return ${expression}`,
-      )(dom.window.document, dom.window);
+      return new Function("document", "window", `return ${expression}`)(
+        dom.window.document,
+        dom.window,
+      );
     },
   };
   const state = await readStateFromPage(page);
@@ -246,7 +286,9 @@ test("readStateFromPage serializes extraction for page.evaluate and sanitizes ou
       durationMs: 1000,
     },
   });
-  const empty = await readStateFromPage({ evaluate: async () => ({ phase: "track", track: { name: "" } }) });
+  const empty = await readStateFromPage({
+    evaluate: async () => ({ phase: "track", track: { name: "" } }),
+  });
   assert.deepEqual(empty, { phase: "idle", track: null });
 
   const untrustedArtwork = await readStateFromPage({
@@ -272,10 +314,17 @@ test("readStateFromPage serializes extraction for page.evaluate and sanitizes ou
       };
     },
   });
-  assert.equal(trustedArtwork.track.artworkUrl, "https://lh3.googleusercontent.com/art");
+  assert.equal(
+    trustedArtwork.track.artworkUrl,
+    "https://lh3.googleusercontent.com/art",
+  );
 });
 
-function createFakePage({ available = new Set(), clickError = null, keyboardError = null } = {}) {
+function createFakePage({
+  available = new Set(),
+  clickError = null,
+  keyboardError = null,
+} = {}) {
   const log = [];
   return {
     log,
@@ -306,7 +355,11 @@ function createFakePage({ available = new Set(), clickError = null, keyboardErro
 
 test("sendPlayerCommand clicks known controls and falls back to keyboard only when missing", async () => {
   const page = createFakePage({
-    available: new Set(["#previous-button", "#play-pause-button", "#next-button"]),
+    available: new Set([
+      "#previous-button",
+      "#play-pause-button",
+      "#next-button",
+    ]),
   });
   await sendPlayerCommand(page, "previous");
   await sendPlayerCommand(page, "playpause");
@@ -315,7 +368,11 @@ test("sendPlayerCommand clicks known controls and falls back to keyboard only wh
     page.log.map((entry) => entry.selector),
     ["#previous-button", "#play-pause-button", "#next-button"],
   );
-  assert.ok(page.log.every((entry) => entry.type === "click" && entry.options.timeout === 1500));
+  assert.ok(
+    page.log.every(
+      (entry) => entry.type === "click" && entry.options.timeout === 1500,
+    ),
+  );
 
   const fallback = createFakePage({
     available: new Set([CONTROL_SELECTORS.next[1]]),
@@ -337,7 +394,16 @@ test("sendPlayerCommand clicks known controls and falls back to keyboard only wh
     available: new Set(),
     keyboardError: new Error("keyboard unavailable"),
   });
-  await assert.rejects(() => sendPlayerCommand(broken, "next"), /Could not find the YouTube Music next control/);
-  await assert.rejects(() => sendPlayerCommand(broken, "eval"), /Unsupported player command/);
-  await assert.rejects(() => sendPlayerCommand(broken, "open"), /Unsupported player command/);
+  await assert.rejects(
+    () => sendPlayerCommand(broken, "next"),
+    /Could not find the YouTube Music next control/,
+  );
+  await assert.rejects(
+    () => sendPlayerCommand(broken, "eval"),
+    /Unsupported player command/,
+  );
+  await assert.rejects(
+    () => sendPlayerCommand(broken, "open"),
+    /Unsupported player command/,
+  );
 });

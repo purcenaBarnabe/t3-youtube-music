@@ -10,12 +10,25 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "bridge": "node src/bridge/server.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm test"
   },
   "dependencies": {
     "playwright-core": "^1.56.1"
   },
   "devDependencies": {
-    "jsdom": "^27.0.1"
+    "jsdom": "^27.0.1",
+    "prettier": "3.10.3"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/purcenaBarnabe/t3-youtube-music.git"
+  },
+  "homepage": "https://github.com/purcenaBarnabe/t3-youtube-music#readme",
+  "bugs": {
+    "url": "https://github.com/purcenaBarnabe/t3-youtube-music/issues"
   }
 }

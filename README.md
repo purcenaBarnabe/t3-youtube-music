@@ -159,6 +159,7 @@ normal Google Chrome on the same dedicated profile while the bridge is stopped:
 
    If `T3_MUSIC_PROFILE_DIR` is set, use that directory in place of
    `~/.local/share/t3-music/chrome-profile`.
+
 3. In that Chrome window, open `https://music.youtube.com/` and complete the
    normal Google sign-in flow (including any 2FA prompts) yourself.
 4. Quit Chrome completely with Cmd-Q so the dedicated profile is flushed and

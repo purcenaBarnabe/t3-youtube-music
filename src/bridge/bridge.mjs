@@ -47,8 +47,14 @@ function launchErrorState(error) {
 }
 
 function normalizeState(raw) {
-  if (raw && raw.phase === "track" && raw.track && typeof raw.track === "object") {
-    const name = typeof raw.track.name === "string" ? raw.track.name.trim() : "";
+  if (
+    raw &&
+    raw.phase === "track" &&
+    raw.track &&
+    typeof raw.track === "object"
+  ) {
+    const name =
+      typeof raw.track.name === "string" ? raw.track.name.trim() : "";
     if (name) {
       const durationMs = Number.isFinite(Number(raw.track.durationMs))
         ? Math.max(0, Math.round(Number(raw.track.durationMs)))
@@ -65,7 +71,8 @@ function normalizeState(raw) {
         phase: "track",
         track: {
           name,
-          artist: typeof raw.track.artist === "string" ? raw.track.artist.trim() : "",
+          artist:
+            typeof raw.track.artist === "string" ? raw.track.artist.trim() : "",
           artworkUrl,
           isPlaying: Boolean(raw.track.isPlaying),
           positionMs,
@@ -74,7 +81,8 @@ function normalizeState(raw) {
       };
     }
   }
-  if (raw && raw.phase === "starting") return { phase: "starting", track: null };
+  if (raw && raw.phase === "starting")
+    return { phase: "starting", track: null };
   if (raw && raw.phase === "idle") return { phase: "idle", track: null };
   return { phase: "closed", track: null };
 }

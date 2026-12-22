@@ -41,7 +41,9 @@ export function writeTestAsar(asarPath, { files = {}, unpacked = {} } = {}) {
     }
   }
 
-  const data = Buffer.concat(entries.filter((e) => !e.isUnpacked).map((e) => e.content));
+  const data = Buffer.concat(
+    entries.filter((e) => !e.isUnpacked).map((e) => e.content),
+  );
   const json = Buffer.from(JSON.stringify(root), "utf8");
   const padding = (4 - (json.length % 4)) % 4;
   const headerPickleSize = 8 + json.length + padding;
@@ -53,11 +55,17 @@ export function writeTestAsar(asarPath, { files = {}, unpacked = {} } = {}) {
   const headerPadding = Buffer.alloc(padding);
 
   fs.mkdirSync(path.dirname(asarPath), { recursive: true });
-  fs.writeFileSync(asarPath, Buffer.concat([prefix, json, headerPadding, data]));
+  fs.writeFileSync(
+    asarPath,
+    Buffer.concat([prefix, json, headerPadding, data]),
+  );
 
   for (const entry of entries) {
     if (!entry.isUnpacked) continue;
-    const target = path.join(`${asarPath}.unpacked`, ...entry.relativePath.split("/"));
+    const target = path.join(
+      `${asarPath}.unpacked`,
+      ...entry.relativePath.split("/"),
+    );
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, entry.content);
   }

@@ -19,8 +19,17 @@ export function isAllowedMusicUrl(rawUrl) {
   }
 }
 
-export const COMMANDS = Object.freeze(["open", "previous", "playpause", "next"]);
-export const PLAYBACK_COMMANDS = Object.freeze(["previous", "playpause", "next"]);
+export const COMMANDS = Object.freeze([
+  "open",
+  "previous",
+  "playpause",
+  "next",
+]);
+export const PLAYBACK_COMMANDS = Object.freeze([
+  "previous",
+  "playpause",
+  "next",
+]);
 
 export const CONTROL_SELECTORS = Object.freeze({
   previous: [
@@ -105,9 +114,10 @@ export function extractStateFromDocument(doc, win) {
   const player = doc.querySelector("ytmusic-player-bar");
   let media = null;
   try {
-    media = win && win.navigator && win.navigator.mediaSession
-      ? win.navigator.mediaSession.metadata
-      : null;
+    media =
+      win && win.navigator && win.navigator.mediaSession
+        ? win.navigator.mediaSession.metadata
+        : null;
   } catch {
     media = null;
   }

@@ -6,7 +6,10 @@ import path from "node:path";
 import test from "node:test";
 
 import { createBridge } from "../src/bridge/bridge.mjs";
-import { createBridgeServer, isAllowedOrigin } from "../src/bridge/http-server.mjs";
+import {
+  createBridgeServer,
+  isAllowedOrigin,
+} from "../src/bridge/http-server.mjs";
 import { startServer } from "../src/bridge/server.mjs";
 import { SECRET_HEADER } from "../src/shared/config.mjs";
 import { httpRequest, waitFor } from "./helpers/http.mjs";
@@ -101,7 +104,10 @@ function createFakeDriver() {
           track: state.track
             ? {
                 ...state.track,
-                isPlaying: name === "playpause" ? !state.track.isPlaying : state.track.isPlaying,
+                isPlaying:
+                  name === "playpause"
+                    ? !state.track.isPlaying
+                    : state.track.isPlaying,
               }
             : state.track,
         };
@@ -243,7 +249,10 @@ test("bridge reconnects after the browser closes and on lazy playback commands",
   assert.equal(fake.openCount, 2);
 
   fake.triggerClose();
-  assert.deepEqual((await call({ path: "/state" })).json, { phase: "closed", track: null });
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "closed",
+    track: null,
+  });
 
   const next = await post("next");
   assert.equal(next.status, 200);
@@ -287,7 +296,10 @@ test("bridge surfaces sanitized open failures and recovers on retry", async (t) 
   assert.equal(fake.openCount, 1);
 
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /T3 Music failed to open YouTube Music: missing chrome/);
+  assert.match(
+    errors[0],
+    /T3 Music failed to open YouTube Music: missing chrome/,
+  );
   assert.equal(errors[0].includes("\n"), false);
   assert.equal(errors[0].includes("\u0007"), false);
   assert.equal(errors[0].includes(home), false);
@@ -347,9 +359,24 @@ test("bridge enforces host, origin and secret header", async (t) => {
   const { port, call } = await startTestBridge(t);
   const pathState = "/state";
 
-  assert.equal((await call({ path: pathState, headers: { [SECRET_HEADER]: "" } })).status, 401);
-  assert.equal((await call({ path: pathState, headers: { [SECRET_HEADER]: "cd".repeat(32) } })).status, 401);
-  assert.equal((await call({ path: pathState, headers: { [SECRET_HEADER]: "short" } })).status, 401);
+  assert.equal(
+    (await call({ path: pathState, headers: { [SECRET_HEADER]: "" } })).status,
+    401,
+  );
+  assert.equal(
+    (
+      await call({
+        path: pathState,
+        headers: { [SECRET_HEADER]: "cd".repeat(32) },
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (await call({ path: pathState, headers: { [SECRET_HEADER]: "short" } }))
+      .status,
+    401,
+  );
   const noSecret = await httpRequest({
     port,
     path: pathState,
@@ -358,11 +385,30 @@ test("bridge enforces host, origin and secret header", async (t) => {
   assert.equal(noSecret.status, 401);
   assert.equal(noSecret.headers["access-control-allow-origin"], "t3code://app");
 
-  assert.equal((await call({ path: pathState, headers: { Origin: "https://evil.example" } })).status, 403);
-  assert.equal((await call({ path: pathState, headers: { Origin: "null" } })).status, 403);
-  assert.equal((await call({ path: pathState, headers: { Origin: "" } })).status, 403);
   assert.equal(
-    (await call({ path: pathState, headers: { Origin: "http://127.0.0.1.evil.example" } })).status,
+    (
+      await call({
+        path: pathState,
+        headers: { Origin: "https://evil.example" },
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await call({ path: pathState, headers: { Origin: "null" } })).status,
+    403,
+  );
+  assert.equal(
+    (await call({ path: pathState, headers: { Origin: "" } })).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call({
+        path: pathState,
+        headers: { Origin: "http://127.0.0.1.evil.example" },
+      })
+    ).status,
     403,
   );
 
@@ -401,7 +447,10 @@ test("bridge enforces host, origin and secret header", async (t) => {
     assert.equal(ok.headers.vary, "Origin");
     assert.equal(ok.headers["cache-control"], "no-store");
   }
-  const denied = await call({ path: pathState, headers: { Origin: "https://evil.example" } });
+  const denied = await call({
+    path: pathState,
+    headers: { Origin: "https://evil.example" },
+  });
   assert.equal(denied.headers["access-control-allow-origin"], undefined);
   assert.equal(isAllowedOrigin("javascript:alert(1)"), false);
   assert.equal(isAllowedOrigin("t3code://evil"), false);
@@ -433,7 +482,10 @@ test("bridge accepts stripped-Origin T3 requests with fixed ACAO and mandatory s
     headers: { [SECRET_HEADER]: "cd".repeat(32) },
   });
   assert.equal(wrongSecret.status, 401);
-  assert.equal(wrongSecret.headers["access-control-allow-origin"], "t3code://app");
+  assert.equal(
+    wrongSecret.headers["access-control-allow-origin"],
+    "t3code://app",
+  );
 
   const wrongHost = await httpRequest({
     port,
@@ -455,11 +507,23 @@ test("bridge accepts stripped-Origin T3 requests with fixed ACAO and mandatory s
     },
   });
   assert.equal(preflight.status, 204);
-  assert.equal(preflight.headers["access-control-allow-origin"], "t3code://app");
-  assert.equal(preflight.headers["access-control-allow-private-network"], "true");
+  assert.equal(
+    preflight.headers["access-control-allow-origin"],
+    "t3code://app",
+  );
+  assert.equal(
+    preflight.headers["access-control-allow-private-network"],
+    "true",
+  );
   assert.match(preflight.headers["access-control-allow-methods"], /POST/);
-  assert.match(preflight.headers["access-control-allow-headers"], /X-T3-Music-Secret/i);
-  assert.equal(preflight.headers["access-control-allow-credentials"], undefined);
+  assert.match(
+    preflight.headers["access-control-allow-headers"],
+    /X-T3-Music-Secret/i,
+  );
+  assert.equal(
+    preflight.headers["access-control-allow-credentials"],
+    undefined,
+  );
   assert.equal(preflight.text, "");
   assert.equal(fake.openCount, 0);
 
@@ -506,7 +570,10 @@ test("bridge accepts stripped-Origin T3 requests with fixed ACAO and mandatory s
       403,
       `preflight ${JSON.stringify(origin)}`,
     );
-    assert.equal(rejectedPreflight.headers["access-control-allow-origin"], undefined);
+    assert.equal(
+      rejectedPreflight.headers["access-control-allow-origin"],
+      undefined,
+    );
   }
 });
 
@@ -528,7 +595,10 @@ test("bridge handles CORS preflight without exposing state", async (t) => {
   assert.equal(options.headers["access-control-allow-origin"], "t3code://app");
   assert.equal(options.headers["access-control-allow-private-network"], "true");
   assert.match(options.headers["access-control-allow-methods"], /POST/);
-  assert.match(options.headers["access-control-allow-headers"], /X-T3-Music-Secret/i);
+  assert.match(
+    options.headers["access-control-allow-headers"],
+    /X-T3-Music-Secret/i,
+  );
   assert.equal(options.headers["access-control-allow-credentials"], undefined);
   assert.equal(options.text, "");
   assert.equal(fake.openCount, 0);
@@ -556,20 +626,35 @@ test("bridge rejects arbitrary URLs, JS API payloads and malformed commands", as
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
 
-  assert.equal((await call({ path: "/state?url=https://evil.example" })).status, 400);
-  assert.equal((await call({ path: "/fetch?url=https://evil.example" })).status, 400);
+  assert.equal(
+    (await call({ path: "/state?url=https://evil.example" })).status,
+    400,
+  );
+  assert.equal(
+    (await call({ path: "/fetch?url=https://evil.example" })).status,
+    400,
+  );
   assert.equal((await call({ path: "//evil.example/state" })).status, 400);
   assert.equal((await call({ path: "/metadata" })).status, 404);
   assert.equal((await post({ command: "eval", code: "alert(1)" })).status, 400);
-  assert.equal((await post({ command: "open", url: "https://evil.example" })).status, 400);
+  assert.equal(
+    (await post({ command: "open", url: "https://evil.example" })).status,
+    400,
+  );
   assert.equal((await post({ command: "open", js: "1+1" })).status, 400);
   assert.equal((await post({ command: "navigate" })).status, 400);
   assert.equal((await post({ command: 42 })).status, 400);
   assert.equal((await post([])).status, 400);
   assert.equal((await post("null")).status, 400);
   assert.equal((await post("{bad json")).status, 400);
-  assert.equal((await post({ command: "open" }, { "Content-Type": "text/plain" })).status, 415);
-  assert.equal((await post({ command: "open", pad: "x".repeat(2000) })).status, 413);
+  assert.equal(
+    (await post({ command: "open" }, { "Content-Type": "text/plain" })).status,
+    415,
+  );
+  assert.equal(
+    (await post({ command: "open", pad: "x".repeat(2000) })).status,
+    413,
+  );
   assert.equal((await call({ method: "GET", path: "/command" })).status, 405);
   assert.equal(
     (
@@ -663,7 +748,8 @@ test("startServer selects the personal driver on macOS by default and isolated b
   const fakeOpenUrl = async () => {};
 
   {
-    const { configDir, profileDir, port, secret } = await createServerFixture(t);
+    const { configDir, profileDir, port, secret } =
+      await createServerFixture(t);
     const running = await startServer({
       configDir,
       profileDir,
@@ -691,7 +777,8 @@ test("startServer selects the personal driver on macOS by default and isolated b
   }
 
   {
-    const { configDir, profileDir, port, secret } = await createServerFixture(t);
+    const { configDir, profileDir, port, secret } =
+      await createServerFixture(t);
     const launches = [];
     const fakeChromium = {
       async launchPersistentContext(profileDir, options) {
@@ -789,7 +876,9 @@ test("bridge maps setup userMessage to the launch error message and sanitizes it
     });
 
   await post("open");
-  await waitFor(async () => (await call({ path: "/state" })).json.phase === "error");
+  await waitFor(
+    async () => (await call({ path: "/state" })).json.phase === "error",
+  );
   assert.deepEqual((await call({ path: "/state" })).json, {
     phase: "error",
     track: null,
@@ -890,7 +979,9 @@ test("bridge reads state when not open so existing tabs are discovered and keeps
   fake.setReadState({ phase: "closed", track: null });
   fake.setFailOpen(new Error("launch failed"));
   await post("open");
-  await waitFor(async () => (await call({ path: "/state" })).json.phase === "error");
+  await waitFor(
+    async () => (await call({ path: "/state" })).json.phase === "error",
+  );
   assert.deepEqual((await call({ path: "/state" })).json, {
     phase: "error",
     track: null,
@@ -964,7 +1055,9 @@ test("bridge keeps setup errors visible while the personal driver still tracks t
   const first = await postOpen();
   assert.equal(first.status, 200);
   assert.equal(first.json.state.phase, "starting");
-  await waitFor(async () => (await call({ path: "/state" })).json.phase === "error");
+  await waitFor(
+    async () => (await call({ path: "/state" })).json.phase === "error",
+  );
   assert.deepEqual((await call({ path: "/state" })).json, {
     phase: "error",
     track: null,

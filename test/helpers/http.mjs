@@ -42,7 +42,10 @@ export function httpRequest({
   });
 }
 
-export async function waitFor(predicate, { timeout = 2000, interval = 10 } = {}) {
+export async function waitFor(
+  predicate,
+  { timeout = 2000, interval = 10 } = {},
+) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const value = await predicate();

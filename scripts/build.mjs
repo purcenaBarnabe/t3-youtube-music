@@ -3,11 +3,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { closeAsar, extractNode, getNode, openAsar } from "../src/build/asar.mjs";
+import {
+  closeAsar,
+  extractNode,
+  getNode,
+  openAsar,
+} from "../src/build/asar.mjs";
 import { hasInjectedWidget, injectWidget } from "../src/build/inject.mjs";
 import { defaultConfigDir, loadOrCreateConfig } from "../src/shared/config.mjs";
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REPO_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
 export const DEFAULT_ASAR_PATH =
   "/Applications/T3 Code (Beta).app/Contents/Resources/app.asar";
 
@@ -42,15 +50,20 @@ function writeWidgetAssets(outDir, config) {
   const sourceDir = path.join(REPO_ROOT, "src", "widget");
   for (const name of ["widget.js", "widget.css"]) {
     const source = path.join(sourceDir, name);
-    if (!fs.existsSync(source)) throw new Error(`Missing widget source: ${source}`);
+    if (!fs.existsSync(source))
+      throw new Error(`Missing widget source: ${source}`);
     fs.copyFileSync(source, path.join(musicDir, name));
   }
 
-  const configScript = `globalThis.__T3_MUSIC_CONFIG__ = Object.freeze(${JSON.stringify({
-    port: config.port,
-    secret: config.secret,
-  })});\n`;
-  fs.writeFileSync(path.join(musicDir, "config.js"), configScript, { mode: 0o600 });
+  const configScript = `globalThis.__T3_MUSIC_CONFIG__ = Object.freeze(${JSON.stringify(
+    {
+      port: config.port,
+      secret: config.secret,
+    },
+  )});\n`;
+  fs.writeFileSync(path.join(musicDir, "config.js"), configScript, {
+    mode: 0o600,
+  });
 }
 
 const BUILD_MARKER = path.join("music", "config.js");
@@ -127,7 +140,9 @@ function resolveOutputTarget(outDir) {
 }
 
 export function build({
-  asarPath = process.env.T3_MUSIC_ASAR || process.env.T3_CODE_ASAR || DEFAULT_ASAR_PATH,
+  asarPath = process.env.T3_MUSIC_ASAR ||
+    process.env.T3_CODE_ASAR ||
+    DEFAULT_ASAR_PATH,
   outDir = path.join(REPO_ROOT, "dist"),
   configDir = defaultConfigDir(),
   env = process.env,
@@ -170,7 +185,9 @@ export function build({
     const injectedIndex = injectWidget(originalIndex);
     fs.writeFileSync(indexPath, injectedIndex);
     if (!hasInjectedWidget(injectedIndex)) {
-      throw new Error("Music widget assets were not injected into dist/index.html");
+      throw new Error(
+        "Music widget assets were not injected into dist/index.html",
+      );
     }
 
     const config = loadOrCreateConfig({ configDir, env });
@@ -240,6 +257,9 @@ function main() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   main();
 }
