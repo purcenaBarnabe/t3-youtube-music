@@ -44,7 +44,8 @@
   margin: 0 !important;
   padding: 0 var(--sidebar-content-inset, 0.5rem) 0.5rem !important;
   flex-direction: column !important;
-  gap: 0 !important;
+  /* Matches T3's gap-2 so stacked footer rows (e.g. provider updates) breathe. */
+  gap: 0.5rem !important;
   box-sizing: border-box;
   border: 1px solid var(--t3m-dock-border) !important;
   border-top: 0 !important;

@@ -593,6 +593,8 @@ test("widget CSS docks the player and sidebar actions at the bottom-right with r
   assert.match(footerFloating, /right:\s*var\(--t3m-dock-right/);
   assert.match(footerFloating, /bottom:\s*var\(--t3m-dock-bottom/);
   assert.match(footerFloating, /width:\s*var\(--t3m-dock-width/);
+  // Stacked footer rows (provider update pill above the actions) need T3's gap.
+  assert.match(footerFloating, /gap:\s*0\.5rem\s*!important/);
   assert.match(footerFloating, /max-width:\s*calc\(100vw - 1\.5rem\)/);
   const menu = ruleBody(
     rules,
