@@ -574,6 +574,43 @@ test("widget CSS clips the dock shadow at the player and footer shared edge", ()
   );
 });
 
+test("widget re-measures the footer height when the player goes from hidden to visible", async (t) => {
+  const observeCalls = [];
+  const { document } = setup(t, {
+    prepare(window, document) {
+      const footer = footerOf(document);
+      footer.getBoundingClientRect = () => ({
+        height:
+          document.getElementById("t3-music-player")?.hidden === false
+            ? 41
+            : 42,
+      });
+      window.ResizeObserver = class {
+        observe(target, options) {
+          observeCalls.push({ target, options });
+        }
+        disconnect() {}
+      };
+    },
+  });
+  const footer = footerOf(document);
+  const root = rootOf(document);
+  assert.equal(root.hidden, true);
+  assert.equal(
+    footer.parentElement.style.getPropertyValue("--t3m-footer-height"),
+    "42px",
+  );
+  assert.equal(observeCalls.length, 1);
+  assert.equal(observeCalls[0].target, footer);
+  assert.equal(observeCalls[0].options?.box, "border-box");
+
+  await waitFor(() => !root.hidden);
+  assert.equal(
+    footer.parentElement.style.getPropertyValue("--t3m-footer-height"),
+    "41px",
+  );
+});
+
 test("widget keeps the dock offset in sync with the footer height", async (t) => {
   let observerCallback = null;
   let observedTarget = null;

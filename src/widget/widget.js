@@ -364,13 +364,20 @@
     progressFill.style.transform = `scaleX(${progress})`;
   }
 
+  function remeasureFooterIfVisibilityChanged(wasHidden) {
+    if (!root || root.hidden === wasHidden) return;
+    updateFooterHeight(observedFooter || findFooter());
+  }
+
   function render() {
     if (!root) return;
+    const wasHidden = root.hidden;
     if (!snapshot || snapshot.phase === "unavailable") {
       root.hidden = true;
       if (root.childNodes.length > 0) root.replaceChildren();
       lastRenderKey = null;
       progressFill = null;
+      remeasureFooterIfVisibilityChanged(wasHidden);
       return;
     }
 
@@ -397,6 +404,7 @@
       root.replaceChildren(content);
     }
     root.hidden = false;
+    remeasureFooterIfVisibilityChanged(wasHidden);
     updateProgress();
   }
 
@@ -475,7 +483,7 @@
     updateFooterHeight(footer);
     if (typeof ResizeObserver === "function") {
       footerObserver = new ResizeObserver(() => updateFooterHeight(footer));
-      footerObserver.observe(footer);
+      footerObserver.observe(footer, { box: "border-box" });
     }
   }
 
