@@ -551,6 +551,29 @@ test("widget CSS docks the player and sidebar actions at the bottom-right with r
   assert.doesNotMatch(WIDGET_CSS, /\[data-collapsible="offcanvas"\]/);
 });
 
+test("widget CSS clips the dock shadow at the player and footer shared edge", () => {
+  assert.match(
+    WIDGET_CSS,
+    /#t3-music-player\s*\{[^}]*clip-path:\s*inset\(\s*-40px\s+-40px\s+0\s+-40px\s*\)/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /\[data-slot="sidebar-footer"\]\s*\{[^}]*clip-path:\s*inset\(\s*0\s+-40px\s+-40px\s+-40px\s*\)/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /#t3-music-player\[hidden\]\s*\+\s*\[data-slot="sidebar-footer"\]\s*\{[^}]*clip-path:\s*none/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /#t3-music-player\s*\{[^}]*border-bottom:\s*0\s*!important/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /\[data-slot="sidebar-footer"\]\s*\{[^}]*border-top:\s*0\s*!important/s,
+  );
+});
+
 test("widget keeps the dock offset in sync with the footer height", async (t) => {
   let observerCallback = null;
   let observedTarget = null;

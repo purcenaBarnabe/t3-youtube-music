@@ -39,6 +39,7 @@
   border-radius: 0 0 var(--t3m-dock-radius) var(--t3m-dock-radius) !important;
   background: var(--t3m-dock-surface) !important;
   box-shadow: var(--t3m-dock-shadow) !important;
+  clip-path: inset(0 -40px -40px -40px) !important;
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   backdrop-filter: blur(16px) saturate(1.2);
 }
@@ -94,6 +95,7 @@
   border-radius: var(--t3m-dock-radius) var(--t3m-dock-radius) 0 0 !important;
   background: var(--t3m-dock-surface) !important;
   box-shadow: var(--t3m-dock-shadow) !important;
+  clip-path: inset(-40px -40px 0 -40px) !important;
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   backdrop-filter: blur(16px) saturate(1.2);
 }
@@ -105,6 +107,7 @@
 #t3-music-player[hidden] + [data-slot="sidebar-footer"] {
   border-top: 1px solid var(--t3m-dock-border) !important;
   border-radius: var(--t3m-dock-radius) !important;
+  clip-path: none !important;
 }
 
 #t3-music-player *,
