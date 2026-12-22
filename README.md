@@ -9,7 +9,7 @@ On macOS it controls a YouTube Music tab in your own Google Chrome profile throu
 ## How it works
 
 - `scripts/build.mjs` copies only T3 Code's web client out of the installed `app.asar` into the git-ignored `dist/` folder and injects the widget files (`music/widget.css`, `music/config.js`, `music/widget.js`) into `dist/index.html`. The installed app, updater and settings are never modified.
-- `src/widget/` mounts above T3's `[data-slot="sidebar-footer"]` element, follows the sidebar theme variables, survives React remounts, and polls the local bridge.
+- `src/widget/` docks the mini-player and T3's sidebar footer actions (Settings, Pull requests, Issues, Usage and the update button) at the bottom-right corner of the app. It follows the sidebar theme variables, survives React remounts, reverses the action order so the update action is first from left to right, and polls the local bridge.
 - `src/bridge/` is a loopback-only Node helper (`127.0.0.1`, default port `47823`) guarded by a per-install secret stored at `~/.config/t3-music/bridge.json` (mode `600`). It reads player state and clicks the known playback controls. The widget only talks to this local bridge.
 
 ## Requirements
@@ -33,7 +33,7 @@ On macOS, complete the two one-time Chrome/automation steps in [Personal Chrome 
 2. Paste the absolute path to this repository's `dist` folder (for example `/Users/you/t3-youtube-music/dist`).
 3. Choose **Trust and Use**. T3 reloads; the **Open YouTube Music** row appears above the sidebar footer.
 
-Clicking **Open YouTube Music** finds an existing `music.youtube.com` tab in Google Chrome and brings it to the front, or opens one in your `Default` Chrome profile. Closing that tab returns the widget to the **Open YouTube Music** row.
+Clicking **Open YouTube Music** finds an existing `music.youtube.com` tab in Google Chrome and brings it to the front, or opens one in your `Default` Chrome profile. Closing that tab returns the widget to the **Open YouTube Music** row. The widget and T3's sidebar action icons live together in a floating dock at the bottom-right corner of the app: update action (when available), Usage, Issues, Pull requests, then Settings from left to right.
 
 ## Keeping up with T3 Code updates
 
@@ -47,7 +47,32 @@ npm run build
 
 `npm run build` re-extracts the web client from the updated `app.asar` and keeps the same bridge port and secret. T3's desktop app watches the build folder and reloads the window when the new `dist/index.html` lands. Rebuilding after a T3 Code update is optional for the player to keep working, but recommended so the rest of the UI matches the installed release.
 
-The bridge and widget are decoupled from T3's server and talk only over the loopback API. If a future T3 release changes the sidebar DOM after `[data-slot="sidebar-footer"]`, the mount selector in `src/widget/widget.js` may need an update; YouTube Music DOM changes are handled by the selector lists in `src/bridge/youtube-music.mjs`.
+To rebuild automatically right after a T3 Code update finishes, install the optional launchd agent described in [Rebuild dist automatically after T3 Code updates](#rebuild-dist-automatically-after-t3-code-updates). It watches the installed `app.asar` (and its Resources folder), rebuilds `dist/` when the app changes, and T3 reloads the window.
+
+The bridge and widget are decoupled from T3's server and talk only over the loopback API. If a future T3 release changes the sidebar DOM after `[data-slot="sidebar-footer"]`, the dock and mount selectors in `src/widget/widget.js` and `src/widget/widget.css` may need an update; YouTube Music DOM changes are handled by the selector lists in `src/bridge/youtube-music.mjs`.
+
+### Rebuild dist automatically after T3 Code updates
+
+`scripts/rebuild-on-update.mjs` compares the SHA-256 of the installed `app.asar` with the last build recorded in `.dist-stamp.json` (next to `dist/`). When they differ, or when `dist/` or the stamp is missing, it rebuilds `dist/` and writes a fresh stamp; otherwise it exits without touching the build. Run it manually with:
+
+```sh
+npm run rebuild-on-update
+npm run rebuild-on-update -- --force
+```
+
+The included launchd template [`launchd/com.t3music.rebuild.plist`](launchd/com.t3music.rebuild.plist) runs it whenever the installed T3 Code app changes (`WatchPaths` on `app.asar`, `Contents/Resources`, and the app bundle) and at login. Copy it, replace the repository path and log path, then load it:
+
+```sh
+mkdir -p ~/Library/Logs/t3-music
+cp launchd/com.t3music.rebuild.plist ~/Library/LaunchAgents/com.t3music.rebuild.plist
+# Edit ~/Library/LaunchAgents/com.t3music.rebuild.plist first:
+#   /ABSOLUTE/PATH/TO/t3-youtube-music -> absolute path to this checkout
+#   /Users/YOU                          -> your home directory
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.t3music.rebuild.plist
+launchctl print gui/$(id -u)/com.t3music.rebuild
+```
+
+If `node` is not in the plist's `PATH` (for example with nvm), replace `<string>node</string>` in `ProgramArguments` with the absolute path from `which node`. Logs go to `~/Library/Logs/t3-music/rebuild.out.log` and `rebuild.err.log`; trigger a run by hand with `launchctl kickstart -k gui/$(id -u)/com.t3music.rebuild`. The first run builds once; later triggers are no-ops until the installed `app.asar` actually changes. After T3 Code updates and restarts, the watch fires within seconds, `dist/` is rebuilt with the new web client, and T3 reloads the window when the new `dist/index.html` lands.
 
 ## Personal Chrome mode (default on macOS)
 
@@ -152,8 +177,10 @@ The build also accepts `--asar <path>`, `--out <dir>` and `--config-dir <dir>`. 
 
 ```sh
 launchctl bootout gui/$(id -u)/com.t3music.bridge 2>/dev/null || true
+launchctl bootout gui/$(id -u)/com.t3music.rebuild 2>/dev/null || true
 rm -f ~/Library/LaunchAgents/com.t3music.bridge.plist
-rm -rf dist
+rm -f ~/Library/LaunchAgents/com.t3music.rebuild.plist
+rm -rf dist .dist-stamp.json
 # Optional: remove this tool's local config, secret and isolated Chrome profile
 rm -rf ~/.config/t3-music ~/.local/share/t3-music
 ```
@@ -177,11 +204,13 @@ npm ci
 npm run check
 ```
 
-`npm run check` runs Prettier's format check and the unit tests (`node --test`). Other scripts: `npm run format`, `npm run test`, `npm run build`, `npm run bridge`.
+`npm run check` runs Prettier's format check and the unit tests (`node --test`). Other scripts: `npm run format`, `npm run test`, `npm run build`, `npm run bridge`, `npm run rebuild-on-update`.
 
 ```
 scripts/build.mjs             extract T3 web client and inject the widget
-src/widget/                   sidebar mini-player (JS + CSS)
+scripts/rebuild-on-update.mjs rebuild dist/ only when the installed app.asar changed
+launchd/                      optional launchd templates (automatic rebuild agent)
+src/widget/                   bottom-right dock mini-player (JS + CSS)
 src/bridge/personal-chrome-driver.mjs   AppleScript control of Chrome
 src/bridge/chrome-driver.mjs  isolated Playwright Chrome driver
 src/bridge/bridge.mjs         driver-agnostic state/command orchestration
