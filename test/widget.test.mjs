@@ -1,0 +1,447 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
+
+import { waitFor } from "./helpers/http.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const WIDGET_SOURCE = fs.readFileSync(path.join(ROOT, "src/widget/widget.js"), "utf8");
+const WIDGET_CSS = fs.readFileSync(path.join(ROOT, "src/widget/widget.css"), "utf8");
+const SECRET = "12".repeat(32);
+const PORT = 47823;
+
+const SIDEBAR_HTML = `<!doctype html>
+<html>
+  <head><title>T3 Code</title></head>
+  <body>
+    <div data-slot="sidebar-wrapper" class="group/sidebar-wrapper">
+      <div data-slot="sidebar" data-sidebar="sidebar" data-collapsible="">
+        <div data-slot="sidebar-inner" class="flex h-full w-full flex-col bg-sidebar">
+          <div data-slot="sidebar-content" data-sidebar="content">
+            <ul data-sidebar="menu" data-slot="sidebar-menu"><li>Thread</li></ul>
+          </div>
+          <div class="flex flex-col gap-2 px-[var(--sidebar-content-inset)] pt-1 pb-[var(--sidebar-content-inset)]" data-sidebar="footer" data-slot="sidebar-footer">
+            <ul data-sidebar="menu" data-slot="sidebar-menu"><li data-testid="settings">Settings</li></ul>
+          </div>
+        </div>
+      </div>
+      <main data-slot="sidebar-inset"><div data-testid="thread-content">Privileged T3 content</div></main>
+    </div>
+  </body>
+</html>`;
+
+function response(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    async json() {
+      return body;
+    },
+  };
+}
+
+function createMockBridge() {
+  let state = { phase: "closed", track: null };
+  let failing = false;
+  const calls = [];
+  const fetch = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const body =
+      typeof options.body === "string" ? JSON.parse(options.body) : undefined;
+    calls.push({
+      url: String(url),
+      origin: parsed.origin,
+      path: parsed.pathname,
+      method: options.method || "GET",
+      headers: { ...(options.headers || {}) },
+      body,
+      credentials: options.credentials,
+      cache: options.cache,
+      mode: options.mode,
+    });
+    if (failing) throw new Error("bridge is down");
+    if (parsed.pathname === "/state") return response(200, state);
+    if (parsed.pathname === "/command") {
+      const command = body?.command;
+      if (command === "open") state = { phase: "starting", track: null };
+      if (command === "playpause" && state.track) {
+        state = {
+          phase: "track",
+          track: { ...state.track, isPlaying: !state.track.isPlaying },
+        };
+      }
+      return response(200, { ok: true, state });
+    }
+    throw new Error(`unexpected request ${url}`);
+  };
+  return {
+    fetch,
+    calls,
+    setState(next) {
+      state = next;
+    },
+    setFailing(next) {
+      failing = next;
+    },
+  };
+}
+
+function setup(t, { bridge = createMockBridge(), config } = {}) {
+  const dom = new JSDOM(SIDEBAR_HTML, {
+    url: "http://localhost:5173/",
+    runScripts: "dangerously",
+  });
+  t.after(() => dom.window.close());
+  Object.defineProperty(dom.window.document, "visibilityState", {
+    value: "visible",
+    configurable: true,
+  });
+  dom.window.fetch = bridge.fetch;
+  const finalConfig =
+    config === undefined
+      ? { port: PORT, secret: SECRET, pollIntervalMs: 25 }
+      : config;
+  if (finalConfig !== null) {
+    dom.window.eval(
+      `globalThis.__T3_MUSIC_CONFIG__ = ${JSON.stringify(finalConfig)};`,
+    );
+  }
+  dom.window.eval(WIDGET_SOURCE);
+  return { dom, window: dom.window, document: dom.window.document, bridge };
+}
+
+function rootOf(document) {
+  return document.getElementById("t3-music-player");
+}
+
+function footerOf(document) {
+  return document.querySelector('[data-slot="sidebar-footer"]');
+}
+
+test("widget mounts directly above the installed sidebar footer and shows the closed row", async (t) => {
+  const { document, bridge } = setup(t);
+  const footer = footerOf(document);
+  const root = rootOf(document);
+  assert.ok(root, "widget root mounts synchronously before React finishes");
+  assert.equal(root.parentElement, footer.parentElement);
+  assert.equal(root.nextElementSibling, footer);
+  assert.equal(root.previousElementSibling?.getAttribute("data-slot"), "sidebar-content");
+
+  await waitFor(() => !root.hidden && root.textContent.includes("Open YouTube Music"));
+  const row = root.querySelector(".t3m-slim-row");
+  assert.equal(row.tagName, "BUTTON");
+  assert.equal(row.getAttribute("data-t3m-command"), "open");
+  assert.ok(root.querySelector("svg.t3m-glyph"));
+  assert.equal(document.querySelectorAll("#t3-music-player").length, 1);
+
+  const stateCall = bridge.calls.find((call) => call.path === "/state");
+  assert.ok(stateCall);
+  assert.equal(stateCall.origin, `http://127.0.0.1:${PORT}`);
+  assert.equal(stateCall.headers["X-T3-Music-Secret"], SECRET);
+  assert.equal(stateCall.credentials, "omit");
+  assert.equal(stateCall.cache, "no-store");
+  assert.equal(stateCall.mode, "cors");
+  assert.equal(root.textContent.includes("Privileged T3 content"), false);
+});
+
+test("widget lazily opens on click, renders metadata/controls/progress and sends commands", async (t) => {
+  const { document, bridge } = setup(t);
+  const root = rootOf(document);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+
+  root.querySelector(".t3m-slim-row").click();
+  await waitFor(() =>
+    bridge.calls.some((call) => call.method === "POST" && call.path === "/command"),
+  );
+  const openCall = bridge.calls.find(
+    (call) => call.method === "POST" && call.body?.command === "open",
+  );
+  assert.deepEqual(openCall.body, { command: "open" });
+  assert.equal(openCall.headers["X-T3-Music-Secret"], SECRET);
+  assert.equal(openCall.headers["Content-Type"], "application/json");
+  await waitFor(() =>
+    root.textContent.includes("Opening YouTube Music") &&
+    root.querySelector(".t3m-slim-row-static"),
+  );
+  assert.equal(root.querySelector("button.t3m-slim-row"), null);
+
+  const artworkUrl = "https://lh3.googleusercontent.com/artwork=s120";
+  bridge.setState({
+    phase: "track",
+    track: {
+      name: "Song One",
+      artist: "Artist One",
+      artworkUrl,
+      isPlaying: true,
+      positionMs: 30000,
+      durationMs: 120000,
+    },
+  });
+  await waitFor(() => root.querySelector(".t3m-title")?.textContent === "Song One");
+  assert.equal(root.querySelector(".t3m-artist").textContent, "Artist One");
+  const image = root.querySelector(".t3m-artwork-image");
+  assert.ok(image);
+  assert.equal(image.getAttribute("src"), artworkUrl);
+  const fill = root.querySelector(".t3m-progress-fill");
+  assert.equal(fill.style.transform, "scaleX(0.25)");
+  assert.ok(root.querySelector(".t3m-progress").getAttribute("aria-hidden") === "true");
+
+  const buttons = Array.from(root.querySelectorAll(".t3m-icon-button"));
+  assert.deepEqual(
+    buttons.map((button) => button.getAttribute("aria-label")),
+    ["Previous", "Pause", "Next"],
+  );
+  assert.ok(root.querySelector('[data-t3m-command="playpause"]').classList.contains("t3m-icon-button-primary"));
+
+  buttons[0].click();
+  await waitFor(() =>
+    bridge.calls.some((call) => call.body?.command === "previous"),
+  );
+  const previousCall = bridge.calls.find((call) => call.body?.command === "previous");
+  assert.deepEqual(previousCall.body, { command: "previous" });
+  assert.equal(previousCall.headers["X-T3-Music-Secret"], SECRET);
+
+  root.querySelector('[data-t3m-command="playpause"]').click();
+  await waitFor(() => root.querySelector('[data-t3m-command="playpause"]').getAttribute("aria-label") === "Play");
+  assert.ok(root.querySelector('[data-t3m-command="playpause"]').classList.contains("t3m-icon-button-primary"));
+
+  root.querySelector('[data-t3m-command="next"]').click();
+  await waitFor(() => bridge.calls.some((call) => call.body?.command === "next"));
+
+  // Progress updates in place without rebuilding the artwork node.
+  const sameImage = root.querySelector(".t3m-artwork-image");
+  bridge.setState({
+    phase: "track",
+    track: {
+      name: "Song One",
+      artist: "Artist One",
+      artworkUrl,
+      isPlaying: false,
+      positionMs: 90000,
+      durationMs: 120000,
+    },
+  });
+  await waitFor(() => root.querySelector(".t3m-progress-fill").style.transform === "scaleX(0.75)");
+  assert.equal(root.querySelector(".t3m-artwork-image"), sameImage);
+});
+
+test("widget falls back to glyph on artwork error and hides when bridge is unavailable", async (t) => {
+  const { dom, window, document, bridge } = setup(t);
+  const root = rootOf(document);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+
+  bridge.setState({
+    phase: "track",
+    track: {
+      name: "Song",
+      artist: "Artist",
+      artworkUrl: "https://lh3.googleusercontent.com/does-not-load.jpg",
+      isPlaying: false,
+      positionMs: 0,
+      durationMs: 0,
+    },
+  });
+  await waitFor(() => root.querySelector(".t3m-artwork-image"));
+  const image = root.querySelector(".t3m-artwork-image");
+  image.dispatchEvent(new window.Event("error"));
+  await waitFor(() => !root.querySelector(".t3m-artwork-image"));
+  assert.ok(root.querySelector(".t3m-artwork svg.t3m-glyph"));
+  assert.equal(root.querySelector(".t3m-progress-fill").style.transform, "scaleX(0)");
+
+  bridge.setFailing(true);
+  await waitFor(() => root.hidden && root.childNodes.length === 0);
+  bridge.setFailing(false);
+  bridge.setState({ phase: "idle", track: null });
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-title")?.textContent === "Nothing playing");
+  assert.equal(root.querySelector(".t3m-artist"), null);
+  assert.equal(root.querySelector(".t3m-progress"), null);
+  assert.equal(root.querySelectorAll(".t3m-icon-button").length, 3);
+});
+
+test("widget renders a sanitized launch error with retry and recovers", async (t) => {
+  const { document, bridge } = setup(t);
+  const root = rootOf(document);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+
+  bridge.setState({
+    phase: "error",
+    track: null,
+    message: "Could not open YouTube Music\n\u0007",
+  });
+  await waitFor(() => root.querySelector(".t3m-slim-row-error"));
+  const row = root.querySelector(".t3m-slim-row-error");
+  assert.equal(row.tagName, "BUTTON");
+  assert.equal(row.getAttribute("data-t3m-command"), "open");
+  assert.equal(row.getAttribute("aria-label"), "Retry opening YouTube Music");
+  assert.match(row.textContent, /Could not open YouTube Music/);
+  assert.match(row.textContent, /Retry/);
+  assert.equal(row.textContent.includes("\n"), false);
+
+  row.click();
+  await waitFor(() =>
+    bridge.calls.some(
+      (call) => call.method === "POST" && call.body?.command === "open",
+    ),
+  );
+  const openCalls = bridge.calls.filter(
+    (call) => call.method === "POST" && call.body?.command === "open",
+  );
+  assert.equal(openCalls.length, 1);
+  assert.equal(openCalls[0].headers["X-T3-Music-Secret"], SECRET);
+  await waitFor(() => root.textContent.includes("Opening YouTube Music"));
+
+  bridge.setState({ phase: "idle", track: null });
+  await waitFor(
+    () => root.querySelector(".t3m-title")?.textContent === "Nothing playing",
+  );
+  assert.equal(root.querySelector(".t3m-slim-row-error"), null);
+
+  // A bridge error without a message still renders a safe default retry row.
+  bridge.setState({ phase: "error", track: null });
+  await waitFor(() => root.querySelector(".t3m-slim-row-error"));
+  assert.match(
+    root.querySelector(".t3m-slim-row-error").textContent,
+    /Could not open YouTube Music/,
+  );
+});
+
+test("widget renders artwork only from allowed Google/YouTube CDN hosts", async (t) => {
+  const { document, bridge } = setup(t);
+  const root = rootOf(document);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+
+  const rejected = [
+    "https://evil.example/art.jpg",
+    "https://lh3.googleusercontent.com.evil.example/art.jpg",
+    "https://user:pass@lh3.googleusercontent.com/art.jpg",
+    "https://lh3.googleusercontent.com:8443/art.jpg",
+    "http://lh3.googleusercontent.com/art.jpg",
+    "javascript:alert(1)",
+  ];
+  for (const [index, artworkUrl] of rejected.entries()) {
+    const name = `Rejected ${index}`;
+    bridge.setState({
+      phase: "track",
+      track: {
+        name,
+        artist: "Artist",
+        artworkUrl,
+        isPlaying: false,
+        positionMs: 0,
+        durationMs: 0,
+      },
+    });
+    await waitFor(
+      () =>
+        root.querySelector(".t3m-title")?.textContent === name &&
+        root.querySelector(".t3m-artwork svg.t3m-glyph"),
+    );
+    assert.equal(root.querySelector(".t3m-artwork-image"), null, artworkUrl);
+  }
+
+  const allowed = [
+    "https://lh3.googleusercontent.com/art=s120",
+    "https://yt3.googleusercontent.com/art",
+    "https://yt3.ggpht.com/art",
+    "https://i.ytimg.com/vi/abc/hqdefault.jpg",
+    "https://img.youtube.com/vi/abc/hqdefault.jpg",
+  ];
+  for (const [index, artworkUrl] of allowed.entries()) {
+    const name = `Allowed ${index}`;
+    bridge.setState({
+      phase: "track",
+      track: {
+        name,
+        artist: "Artist",
+        artworkUrl,
+        isPlaying: false,
+        positionMs: 0,
+        durationMs: 0,
+      },
+    });
+    await waitFor(
+      () =>
+        root.querySelector(".t3m-title")?.textContent === name &&
+        root.querySelector(".t3m-artwork-image")?.getAttribute("src") === artworkUrl,
+    );
+  }
+});
+
+test("widget remounts above the footer after React removes it or replaces the sidebar", async (t) => {
+  const { document, bridge } = setup(t);
+  const root = rootOf(document);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+
+  root.remove();
+  await waitFor(() => {
+    const footer = footerOf(document);
+    return root.isConnected && root.parentElement === footer.parentElement && root.nextElementSibling === footer;
+  });
+  assert.equal(document.querySelectorAll("#t3-music-player").length, 1);
+  assert.equal(document.getElementById("t3-music-player"), root);
+
+  // Simulate React swapping the whole sidebar subtree.
+  const sidebar = document.querySelector('[data-slot="sidebar"]');
+  const oldInner = sidebar.querySelector('[data-slot="sidebar-inner"]');
+  oldInner.remove();
+  const newInner = document.createElement("div");
+  newInner.setAttribute("data-slot", "sidebar-inner");
+  newInner.innerHTML = `
+    <div data-slot="sidebar-content" data-sidebar="content"></div>
+    <div data-sidebar="footer" data-slot="sidebar-footer"><div>New footer</div></div>`;
+  sidebar.appendChild(newInner);
+  const newFooter = newInner.querySelector('[data-slot="sidebar-footer"]');
+  await waitFor(
+    () =>
+      root.isConnected &&
+      root.parentElement === newInner &&
+      root.nextElementSibling === newFooter,
+  );
+  assert.equal(document.querySelectorAll("#t3-music-player").length, 1);
+  assert.equal(rootOf(document), root);
+
+  // A footer inserted later between root and the footer is still handled.
+  const inserted = document.createElement("div");
+  inserted.dataset.testid = "late-sibling";
+  newInner.insertBefore(inserted, newFooter);
+  await waitFor(() => root.nextElementSibling === newFooter);
+  assert.equal(inserted.nextElementSibling, root);
+
+  // State continues polling through remounts.
+  bridge.setState({ phase: "closed", track: null });
+  await waitFor(() => root.querySelector(".t3m-slim-row")?.textContent.includes("Open YouTube Music"));
+});
+
+test("widget stays disabled without a valid per-install config or secret", async (t) => {
+  const { document, bridge } = setup(t, { config: null });
+  assert.equal(rootOf(document), null);
+  assert.equal(bridge.calls.length, 0);
+
+  const invalid = setup(t, {
+    config: { port: PORT, secret: "too-short", pollIntervalMs: 25 },
+  });
+  assert.equal(rootOf(invalid.document), null);
+  assert.equal(invalid.bridge.calls.length, 0);
+});
+
+test("widget CSS follows T3 sidebar theme tokens and SpotifyMiniPlayer proportions", () => {
+  assert.match(WIDGET_CSS, /var\(\s*--contrast-sidebar-foreground/);
+  assert.match(WIDGET_CSS, /var\(\s*--contrast-sidebar-muted-foreground/);
+  assert.match(WIDGET_CSS, /var\(\s*--contrast-sidebar-row-hover/);
+  assert.match(WIDGET_CSS, /var\(--sidebar-foreground/);
+  assert.match(WIDGET_CSS, /var\(\s*--sidebar-muted-foreground/);
+  assert.match(WIDGET_CSS, /var\(--sidebar-row-hover/);
+  assert.match(WIDGET_CSS, /var\(--sidebar-content-inset/);
+  assert.match(WIDGET_CSS, /\[data-collapsible="icon"\] #t3-music-player/);
+  assert.match(WIDGET_CSS, /\.t3m-slim-row\s*\{[^}]*height:\s*2rem/s);
+  assert.match(WIDGET_CSS, /\.t3m-slim-row\s*\{[^}]*font-size:\s*0\.75rem/s);
+  assert.match(WIDGET_CSS, /\.t3m-artwork\s*\{[^}]*width:\s*2rem;[^}]*height:\s*2rem/s);
+  assert.match(WIDGET_CSS, /\.t3m-title\s*\{[^}]*font-size:\s*0\.75rem/s);
+  assert.match(WIDGET_CSS, /\.t3m-artist\s*\{[^}]*font-size:\s*0\.6875rem/s);
+  assert.match(WIDGET_CSS, /\.t3m-progress\s*\{[^}]*height:\s*0\.125rem/s);
+  assert.match(WIDGET_CSS, /\.t3m-progress-fill\s*\{[^}]*transform-origin:\s*left center/s);
+  assert.doesNotMatch(WIDGET_CSS, /#[0-9a-fA-F]{3,6}\b/);
+});

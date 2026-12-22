@@ -1,0 +1,21 @@
+{
+  "name": "t3-youtube-music",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone YouTube Music sidebar mini-player and loopback playback bridge for T3 Code",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "bridge": "node src/bridge/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.56.1"
+  },
+  "devDependencies": {
+    "jsdom": "^27.0.1"
+  }
+}
