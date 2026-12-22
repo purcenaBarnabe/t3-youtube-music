@@ -5,6 +5,17 @@ import { COMMANDS, PLAYBACK_COMMANDS } from "./youtube-music.mjs";
 
 const LAUNCH_ERROR_MESSAGE = "Could not open YouTube Music";
 const MAX_LOG_ERROR_LENGTH = 240;
+const MAX_USER_MESSAGE_LENGTH = 80;
+
+function sanitizeUserMessage(error) {
+  if (!error || typeof error.userMessage !== "string") return "";
+  const text = error.userMessage
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return "";
+  return text.slice(0, MAX_USER_MESSAGE_LENGTH).trim();
+}
 
 function sanitizeLaunchError(error) {
   const raw =
@@ -27,11 +38,11 @@ function sanitizeLaunchError(error) {
   return text || "Unknown launch error";
 }
 
-function launchErrorState() {
+function launchErrorState(error) {
   return {
     phase: "error",
     track: null,
-    message: LAUNCH_ERROR_MESSAGE,
+    message: sanitizeUserMessage(error) || LAUNCH_ERROR_MESSAGE,
   };
 }
 
@@ -117,17 +128,31 @@ export function createBridge({ driver, logger = console } = {}) {
   }
 
   async function getState() {
-    if (isOpen()) {
-      try {
-        return normalizeState(await driver.readState());
-      } catch (error) {
-        lastError = error;
-        return isOpen() ? { phase: "idle", track: null } : { phase: "closed", track: null };
-      }
+    if (openPromise && !isOpen()) {
+      return { phase: "starting", track: null };
     }
-    if (openPromise) return { phase: "starting", track: null };
-    if (launchError) return launchErrorState();
-    return { phase: "closed", track: null };
+    try {
+      const state = normalizeState(await driver.readState());
+      if (state.phase !== "closed") {
+        launchError = null;
+        return state;
+      }
+      if (launchError) return launchErrorState(launchError);
+      return state;
+    } catch (error) {
+      lastError = error;
+      if (launchError) return launchErrorState(launchError);
+      if (
+        error &&
+        (error.code === "SETUP_REQUIRED" || sanitizeUserMessage(error))
+      ) {
+        launchError = error;
+        return launchErrorState(error);
+      }
+      return isOpen()
+        ? { phase: "idle", track: null }
+        : { phase: "closed", track: null };
+    }
   }
 
   function enqueue(task) {

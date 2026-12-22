@@ -22,6 +22,8 @@ function createFakeDriver() {
   let failCommand = null;
   let bringToFrontCalls = 0;
   let failBringToFront = false;
+  let readStateOverride = null;
+  let readStateError = null;
   const commands = [];
 
   return {
@@ -43,6 +45,12 @@ function createFakeDriver() {
     },
     setFailBringToFront(next) {
       failBringToFront = next;
+    },
+    setReadState(next) {
+      readStateOverride = next;
+    },
+    setReadStateError(error) {
+      readStateError = error;
     },
     triggerClose() {
       if (!open) return;
@@ -71,6 +79,12 @@ function createFakeDriver() {
         if (failBringToFront) throw new Error("focus failed");
       },
       async readState() {
+        if (readStateError) throw readStateError;
+        if (readStateOverride) {
+          return typeof readStateOverride === "function"
+            ? readStateOverride()
+            : readStateOverride;
+        }
         if (!open) return { phase: "closed", track: null };
         return state;
       },
@@ -593,10 +607,7 @@ test("bridge returns 502 when a playback command fails", async (t) => {
   assert.equal((await call({ path: "/state" })).status, 200);
 });
 
-test("bridge server binds loopback only and startServer uses persisted config", async (t) => {
-  const { server } = await startTestBridge(t);
-  assert.equal(server.address().address, "127.0.0.1");
-
+async function createServerFixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t3m-server-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const configDir = path.join(dir, "config");
@@ -616,9 +627,18 @@ test("bridge server binds loopback only and startServer uses persisted config", 
     JSON.stringify({ port, secret }),
     { mode: 0o600 },
   );
+  return { configDir, profileDir, port, secret };
+}
+
+test("bridge server binds loopback only and startServer uses persisted config", async (t) => {
+  const { server } = await startTestBridge(t);
+  assert.equal(server.address().address, "127.0.0.1");
+
+  const { configDir, profileDir, port, secret } = await createServerFixture(t);
   const running = await startServer({
     configDir,
     profileDir,
+    env: { T3_MUSIC_DRIVER: "isolated" },
     logger: { error() {} },
   });
   t.after(async () => {
@@ -626,6 +646,7 @@ test("bridge server binds loopback only and startServer uses persisted config", 
   });
   assert.equal(running.server.address().address, "127.0.0.1");
   assert.equal(running.config.port, port);
+  assert.equal(running.driverMode, "isolated");
   const state = await httpRequest({
     port,
     path: "/state",
@@ -635,4 +656,392 @@ test("bridge server binds loopback only and startServer uses persisted config", 
   assert.deepEqual(state.json, { phase: "closed", track: null });
   assert.equal(fs.existsSync(profileDir), false, "profile is created lazily");
   await running.shutdown();
+});
+
+test("startServer selects the personal driver on macOS by default and isolated by env or platform", async (t) => {
+  const fakeAppleScript = async () => "";
+  const fakeOpenUrl = async () => {};
+
+  {
+    const { configDir, profileDir, port, secret } = await createServerFixture(t);
+    const running = await startServer({
+      configDir,
+      profileDir,
+      env: {},
+      platform: "darwin",
+      driverOptions: {
+        runAppleScript: fakeAppleScript,
+        openUrl: fakeOpenUrl,
+      },
+      logger: { error() {} },
+    });
+    t.after(async () => {
+      await running.shutdown();
+    });
+    assert.equal(running.driverMode, "personal");
+    assert.equal(running.driver.profileDirectory, "Default");
+    const state = await httpRequest({
+      port,
+      path: "/state",
+      headers: { Origin: "t3code://app", [SECRET_HEADER]: secret },
+    });
+    assert.equal(state.status, 200);
+    assert.deepEqual(state.json, { phase: "closed", track: null });
+    await running.shutdown();
+  }
+
+  {
+    const { configDir, profileDir, port, secret } = await createServerFixture(t);
+    const launches = [];
+    const fakeChromium = {
+      async launchPersistentContext(profileDir, options) {
+        launches.push({ profileDir, options });
+        throw new Error("should not launch");
+      },
+    };
+    const running = await startServer({
+      configDir,
+      profileDir,
+      env: { T3_MUSIC_DRIVER: "isolated" },
+      platform: "darwin",
+      driverOptions: { chromium: fakeChromium },
+      logger: { error() {} },
+    });
+    t.after(async () => {
+      await running.shutdown();
+    });
+    assert.equal(running.driverMode, "isolated");
+    assert.equal(running.driver.profileDir, profileDir);
+    const state = await httpRequest({
+      port,
+      path: "/state",
+      headers: { Origin: "t3code://app", [SECRET_HEADER]: secret },
+    });
+    assert.equal(state.status, 200);
+    assert.deepEqual(state.json, { phase: "closed", track: null });
+    assert.equal(launches.length, 0);
+    await running.shutdown();
+  }
+
+  {
+    const { configDir, profileDir } = await createServerFixture(t);
+    const running = await startServer({
+      configDir,
+      profileDir,
+      env: {},
+      platform: "linux",
+      driverOptions: {
+        chromium: {
+          async launchPersistentContext() {
+            throw new Error("should not launch");
+          },
+        },
+      },
+      logger: { error() {} },
+    });
+    t.after(async () => {
+      await running.shutdown();
+    });
+    assert.equal(running.driverMode, "isolated");
+    await running.shutdown();
+  }
+
+  {
+    const { configDir, profileDir } = await createServerFixture(t);
+    const running = await startServer({
+      configDir,
+      profileDir,
+      env: {
+        T3_MUSIC_DRIVER: "personal",
+        T3_MUSIC_CHROME_PROFILE_DIR: "Profile 2",
+      },
+      platform: "linux",
+      driverOptions: {
+        runAppleScript: fakeAppleScript,
+        openUrl: fakeOpenUrl,
+      },
+      logger: { error() {} },
+    });
+    t.after(async () => {
+      await running.shutdown();
+    });
+    assert.equal(running.driverMode, "personal");
+    assert.equal(running.driver.profileDirectory, "Profile 2");
+    await running.shutdown();
+  }
+});
+
+test("bridge maps setup userMessage to the launch error message and sanitizes it", async (t) => {
+  const fake = createFakeDriver();
+  const setupError = new Error(
+    "Google Chrome is not allowing JavaScript from Apple Events.",
+  );
+  setupError.code = "SETUP_REQUIRED";
+  setupError.userMessage = "Allow JS from Apple Events";
+  fake.setFailOpen(setupError);
+  const { call } = await startTestBridge(t, fake);
+  const post = (command) =>
+    call({
+      method: "POST",
+      path: "/command",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command }),
+    });
+
+  await post("open");
+  await waitFor(async () => (await call({ path: "/state" })).json.phase === "error");
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "error",
+    track: null,
+    message: "Allow JS from Apple Events",
+  });
+
+  const noisy = new Error("open failed");
+  noisy.userMessage = `  Allow\n\tJS  from\u0007 Apple Events ${"x".repeat(100)}`;
+  fake.setFailOpen(noisy);
+  await post("open");
+  await waitFor(async () => {
+    const state = await call({ path: "/state" });
+    return (
+      state.json.phase === "error" &&
+      state.json.message !== "Allow JS from Apple Events"
+    );
+  });
+  const sanitized = await call({ path: "/state" });
+  assert.equal(sanitized.json.phase, "error");
+  assert.equal(sanitized.json.track, null);
+  assert.equal(sanitized.json.message.length, 80);
+  assert.ok(sanitized.json.message.startsWith("Allow JS from Apple Events x"));
+  assert.equal(/[\u0000-\u001f\u007f]/.test(sanitized.json.message), false);
+
+  const blank = new Error("open failed");
+  blank.userMessage = " \n\t ";
+  fake.setFailOpen(blank);
+  await post("open");
+  await waitFor(
+    async () =>
+      (await call({ path: "/state" })).json.message ===
+      "Could not open YouTube Music",
+  );
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "error",
+    track: null,
+    message: "Could not open YouTube Music",
+  });
+});
+
+test("bridge reads state when not open so existing tabs are discovered and keeps fallbacks", async (t) => {
+  const fake = createFakeDriver();
+  const trackState = {
+    phase: "track",
+    track: {
+      name: "Discovered Song",
+      artist: "Artist",
+      artworkUrl: null,
+      isPlaying: true,
+      positionMs: 1000,
+      durationMs: 5000,
+    },
+  };
+  const { call } = await startTestBridge(t, fake);
+  const post = (command) =>
+    call({
+      method: "POST",
+      path: "/command",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command }),
+    });
+
+  fake.setReadState(trackState);
+  assert.equal(fake.driver.isOpen(), false);
+  const discovered = await call({ path: "/state" });
+  assert.equal(discovered.status, 200);
+  assert.equal(discovered.json.phase, "track");
+  assert.equal(discovered.json.track.name, "Discovered Song");
+  assert.equal(fake.openCount, 0, "discovery does not launch a browser");
+
+  fake.setReadState({ phase: "closed", track: null });
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "closed",
+    track: null,
+  });
+
+  fake.setReadStateError(new Error("state read failed"));
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "closed",
+    track: null,
+  });
+
+  await post("open");
+  await waitFor(() => fake.driver.isOpen());
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "idle",
+    track: null,
+  });
+
+  fake.setReadStateError(null);
+  fake.setReadState({ phase: "idle", track: null });
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "idle",
+    track: null,
+  });
+
+  fake.triggerClose();
+  fake.setReadState({ phase: "closed", track: null });
+  fake.setFailOpen(new Error("launch failed"));
+  await post("open");
+  await waitFor(async () => (await call({ path: "/state" })).json.phase === "error");
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "error",
+    track: null,
+    message: "Could not open YouTube Music",
+  });
+
+  fake.setReadState(trackState);
+  assert.equal((await call({ path: "/state" })).json.phase, "track");
+  fake.setReadState({ phase: "closed", track: null });
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "closed",
+    track: null,
+  });
+});
+
+test("bridge keeps setup errors visible while the personal driver still tracks the tab", async (t) => {
+  const setupError = new Error(
+    "Google Chrome is not allowing JavaScript from Apple Events.",
+  );
+  setupError.code = "SETUP_REQUIRED";
+  setupError.userMessage = "Allow JS from Apple Events";
+  let open = false;
+  let readStateImpl = async () => {
+    throw setupError;
+  };
+  const driver = {
+    isOpen: () => open,
+    onClose() {
+      return () => {};
+    },
+    async open() {
+      open = true;
+      throw setupError;
+    },
+    async bringToFront() {},
+    async readState() {
+      return readStateImpl();
+    },
+    async command() {},
+    async close() {
+      open = false;
+    },
+  };
+  const bridge = createBridge({ driver, logger: { error() {} } });
+  const config = { port: 47823, secret: SECRET };
+  const server = createBridgeServer({ bridge, config, logger: { error() {} } });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  server.expectedPort = port;
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const call = (options = {}) =>
+    httpRequest({
+      port,
+      ...options,
+      headers: {
+        Origin: "t3code://app",
+        [SECRET_HEADER]: SECRET,
+        ...(options.headers || {}),
+      },
+    });
+  const postOpen = () =>
+    call({
+      method: "POST",
+      path: "/command",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: "open" }),
+    });
+
+  const first = await postOpen();
+  assert.equal(first.status, 200);
+  assert.equal(first.json.state.phase, "starting");
+  await waitFor(async () => (await call({ path: "/state" })).json.phase === "error");
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "error",
+    track: null,
+    message: "Allow JS from Apple Events",
+  });
+  assert.equal(driver.isOpen(), true);
+
+  readStateImpl = async () => ({ phase: "idle", track: null });
+  const retry = await postOpen();
+  assert.equal(retry.status, 200);
+  assert.equal(retry.json.state.phase, "idle");
+  assert.equal((await call({ path: "/state" })).json.phase, "idle");
+});
+
+test("bridge maps a setup error raised by a later state read and clears it after recovery", async (t) => {
+  const fake = createFakeDriver();
+  const trackState = {
+    phase: "track",
+    track: {
+      name: "Before Toggle",
+      artist: "",
+      artworkUrl: null,
+      isPlaying: true,
+      positionMs: 0,
+      durationMs: 1000,
+    },
+  };
+  const setupError = new Error(
+    "Google Chrome is not allowing JavaScript from Apple Events.",
+  );
+  setupError.code = "SETUP_REQUIRED";
+  setupError.userMessage = "Allow JS from Apple Events";
+  const { call, bridge } = await startTestBridge(t, fake);
+
+  fake.setReadState(trackState);
+  assert.equal((await call({ path: "/state" })).json.phase, "track");
+
+  fake.setReadStateError(setupError);
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "error",
+    track: null,
+    message: "Allow JS from Apple Events",
+  });
+  assert.equal(bridge.getLastError(), setupError);
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "error",
+    track: null,
+    message: "Allow JS from Apple Events",
+  });
+
+  fake.setReadStateError(null);
+  fake.setReadState({ phase: "closed", track: null });
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "error",
+    track: null,
+    message: "Allow JS from Apple Events",
+  });
+
+  fake.setReadState({ phase: "idle", track: null });
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "idle",
+    track: null,
+  });
+
+  const messageOnly = new Error("state read failed");
+  messageOnly.userMessage = "  Setup\n needed\u0007 now  ";
+  fake.setReadStateError(messageOnly);
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "error",
+    track: null,
+    message: "Setup needed now",
+  });
+
+  fake.setReadStateError(null);
+  fake.setReadState({ phase: "idle", track: null });
+  assert.deepEqual((await call({ path: "/state" })).json, {
+    phase: "idle",
+    track: null,
+  });
 });

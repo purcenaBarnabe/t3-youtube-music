@@ -10,16 +10,33 @@ import {
 import { createBridge } from "./bridge.mjs";
 import { createChromeDriver } from "./chrome-driver.mjs";
 import { createBridgeServer } from "./http-server.mjs";
+import { createPersonalChromeDriver } from "./personal-chrome-driver.mjs";
 
 export async function startServer({
   configDir = defaultConfigDir(),
   profileDir = defaultProfileDir(),
   env = process.env,
+  platform = process.platform,
   driverOptions = {},
   logger = console,
 } = {}) {
   const config = loadOrCreateConfig({ configDir, env });
-  const driver = createChromeDriver({ profileDir, ...driverOptions });
+  const requestedDriver = env?.T3_MUSIC_DRIVER;
+  let driverMode;
+  if (requestedDriver === "isolated") {
+    driverMode = "isolated";
+  } else if (requestedDriver === "personal") {
+    driverMode = "personal";
+  } else {
+    driverMode = platform === "darwin" ? "personal" : "isolated";
+  }
+  const driver =
+    driverMode === "personal"
+      ? createPersonalChromeDriver({
+          profileDirectory: env?.T3_MUSIC_CHROME_PROFILE_DIR || "Default",
+          ...driverOptions,
+        })
+      : createChromeDriver({ profileDir, logger, ...driverOptions });
   const bridge = createBridge({ driver, logger });
   const server = createBridgeServer({ bridge, config, logger });
   server.expectedPort = config.port;
@@ -38,7 +55,7 @@ export async function startServer({
     await driver.close();
   };
 
-  return { server, bridge, driver, config, shutdown };
+  return { server, bridge, driver, config, shutdown, driverMode };
 }
 
 async function main() {
