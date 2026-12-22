@@ -526,11 +526,11 @@ test("widget CSS docks the player and sidebar actions at the bottom-right with r
   );
   assert.match(
     WIDGET_CSS,
-    /\[data-slot="sidebar-footer"\] \[data-slot="sidebar-menu"\]\s*\{[^}]*justify-content:\s*flex-end/s,
+    /\[data-slot="sidebar-footer"\] \[data-slot="sidebar-menu"\]\s*\{[^}]*justify-content:\s*flex-start/s,
   );
   assert.match(
     WIDGET_CSS,
-    /\[data-slot="sidebar-footer"\] \[data-sidebar-update\]\s*\{[^}]*margin-inline-start:\s*0/s,
+    /\[data-slot="sidebar-footer"\] \[data-sidebar-update\]\s*\{[^}]*margin-inline-start:\s*0[^}]*margin-inline-end:\s*auto/s,
   );
   assert.match(
     WIDGET_CSS,

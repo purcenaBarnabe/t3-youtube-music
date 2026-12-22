@@ -43,15 +43,16 @@
   backdrop-filter: blur(16px) saturate(1.2);
 }
 
-/* Reverse the action row so the update action comes first, left to right. */
+/* Reverse the action row: the update action sits at the left edge when present
+   and the four always-visible actions align to the right edge of the widget. */
 [data-slot="sidebar-footer"] [data-slot="sidebar-menu"] {
   flex-direction: row-reverse !important;
-  justify-content: flex-end !important;
+  justify-content: flex-start !important;
 }
 
 [data-slot="sidebar-footer"] [data-sidebar-update] {
   margin-inline-start: 0 !important;
-  margin-inline-end: 0 !important;
+  margin-inline-end: auto !important;
 }
 
 #t3-music-player {

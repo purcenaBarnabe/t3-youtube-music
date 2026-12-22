@@ -9,7 +9,7 @@ On macOS it controls a YouTube Music tab in your own Google Chrome profile throu
 ## How it works
 
 - `scripts/build.mjs` copies only T3 Code's web client out of the installed `app.asar` into the git-ignored `dist/` folder and injects the widget files (`music/widget.css`, `music/config.js`, `music/widget.js`) into `dist/index.html`. The installed app, updater and settings are never modified.
-- `src/widget/` docks the mini-player and T3's sidebar footer actions (Settings, Pull requests, Issues, Usage and the update button) at the bottom-right corner of the app. It follows the sidebar theme variables, survives React remounts, reverses the action order so the update action is first from left to right, and polls the local bridge.
+- `src/widget/` docks the mini-player and T3's sidebar footer actions (Settings, Pull requests, Issues, Usage and the update button) at the bottom-right corner of the app. It follows the sidebar theme variables, survives React remounts, reverses the action order so the four always-visible actions align to the right edge while the update action (when present) sits at the left edge, and polls the local bridge.
 - `src/bridge/` is a loopback-only Node helper (`127.0.0.1`, default port `47823`) guarded by a per-install secret stored at `~/.config/t3-music/bridge.json` (mode `600`). It reads player state and clicks the known playback controls. The widget only talks to this local bridge.
 
 ## Requirements
@@ -33,7 +33,7 @@ On macOS, complete the two one-time Chrome/automation steps in [Personal Chrome 
 2. Paste the absolute path to this repository's `dist` folder (for example `/Users/you/t3-youtube-music/dist`).
 3. Choose **Trust and Use**. T3 reloads; the **Open YouTube Music** row appears above the sidebar footer.
 
-Clicking **Open YouTube Music** finds an existing `music.youtube.com` tab in Google Chrome and brings it to the front, or opens one in your `Default` Chrome profile. Closing that tab returns the widget to the **Open YouTube Music** row. The widget and T3's sidebar action icons live together in a floating dock at the bottom-right corner of the app: update action (when available), Usage, Issues, Pull requests, then Settings from left to right.
+Clicking **Open YouTube Music** finds an existing `music.youtube.com` tab in Google Chrome and brings it to the front, or opens one in your `Default` Chrome profile. Closing that tab returns the widget to the **Open YouTube Music** row. The widget and T3's sidebar action icons live together in a floating dock at the bottom-right corner of the app: the update action (when available) sits at the left edge, and Usage, Issues, Pull requests, then Settings align to the right edge, in that order from left to right.
 
 ## Keeping up with T3 Code updates
 
