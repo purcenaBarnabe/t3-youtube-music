@@ -95,7 +95,7 @@ function createMockBridge() {
   };
 }
 
-function setup(t, { bridge = createMockBridge(), config } = {}) {
+function setup(t, { bridge = createMockBridge(), config, prepare } = {}) {
   const dom = new JSDOM(SIDEBAR_HTML, {
     url: "http://localhost:5173/",
     runScripts: "dangerously",
@@ -106,6 +106,7 @@ function setup(t, { bridge = createMockBridge(), config } = {}) {
     configurable: true,
   });
   dom.window.fetch = bridge.fetch;
+  prepare?.(dom.window, dom.window.document);
   const finalConfig =
     config === undefined
       ? { port: PORT, secret: SECRET, pollIntervalMs: 25 }
@@ -490,7 +491,6 @@ test("widget CSS follows T3 sidebar theme tokens and SpotifyMiniPlayer proportio
   assert.match(WIDGET_CSS, /var\(\s*--sidebar-muted-foreground/);
   assert.match(WIDGET_CSS, /var\(--sidebar-row-hover/);
   assert.match(WIDGET_CSS, /var\(--sidebar-content-inset/);
-  assert.match(WIDGET_CSS, /\[data-collapsible="icon"\] #t3-music-player/);
   assert.match(WIDGET_CSS, /\.t3m-slim-row\s*\{[^}]*height:\s*2rem/s);
   assert.match(WIDGET_CSS, /\.t3m-slim-row\s*\{[^}]*font-size:\s*0\.75rem/s);
   assert.match(
@@ -505,4 +505,84 @@ test("widget CSS follows T3 sidebar theme tokens and SpotifyMiniPlayer proportio
     /\.t3m-progress-fill\s*\{[^}]*transform-origin:\s*left center/s,
   );
   assert.doesNotMatch(WIDGET_CSS, /#[0-9a-fA-F]{3,6}\b/);
+});
+
+test("widget CSS docks the player and sidebar actions at the bottom-right with reversed icons", () => {
+  assert.match(
+    WIDGET_CSS,
+    /\[data-slot="sidebar-footer"\]\s*\{[^}]*position:\s*fixed\s*!important/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /\[data-slot="sidebar-footer"\]\s*\{[^}]*right:\s*var\(--t3m-dock-right/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /\[data-slot="sidebar-footer"\]\s*\{[^}]*bottom:\s*var\(--t3m-dock-bottom/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /\[data-slot="sidebar-footer"\] \[data-slot="sidebar-menu"\]\s*\{[^}]*flex-direction:\s*row-reverse/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /\[data-slot="sidebar-footer"\] \[data-slot="sidebar-menu"\]\s*\{[^}]*justify-content:\s*flex-end/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /\[data-slot="sidebar-footer"\] \[data-sidebar-update\]\s*\{[^}]*margin-inline-start:\s*0/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /#t3-music-player\s*\{[^}]*position:\s*fixed\s*!important/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /#t3-music-player\s*\{[^}]*bottom:\s*calc\(\s*var\(--t3m-dock-bottom\)\s*\+\s*var\(--t3m-footer-height/s,
+  );
+  assert.match(
+    WIDGET_CSS,
+    /#t3-music-player\[hidden\]\s*\+\s*\[data-slot="sidebar-footer"\]/,
+  );
+  assert.doesNotMatch(
+    WIDGET_CSS,
+    /\[data-collapsible="icon"\] #t3-music-player/,
+  );
+  assert.doesNotMatch(WIDGET_CSS, /\[data-collapsible="offcanvas"\]/);
+});
+
+test("widget keeps the dock offset in sync with the footer height", async (t) => {
+  let observerCallback = null;
+  let observedTarget = null;
+  let footerRect = { height: 44 };
+  const { document } = setup(t, {
+    prepare(window) {
+      window.ResizeObserver = class {
+        constructor(callback) {
+          observerCallback = callback;
+        }
+        observe(target) {
+          observedTarget = target;
+        }
+        disconnect() {}
+      };
+    },
+  });
+  const footer = footerOf(document);
+  footer.getBoundingClientRect = () => footerRect;
+  assert.equal(observedTarget, footer);
+  assert.equal(typeof observerCallback, "function");
+
+  observerCallback();
+  assert.equal(
+    footer.parentElement.style.getPropertyValue("--t3m-footer-height"),
+    "44px",
+  );
+
+  footerRect = { height: 61 };
+  observerCallback();
+  assert.equal(
+    footer.parentElement.style.getPropertyValue("--t3m-footer-height"),
+    "61px",
+  );
 });

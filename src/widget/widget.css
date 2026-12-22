@@ -1,4 +1,59 @@
 /* Styles mirror T3 sidebar tokens and the SpotifyMiniPlayer proportions. */
+:root {
+  --t3m-dock-width: 20rem;
+  --t3m-dock-right: 0.75rem;
+  --t3m-dock-bottom: 0.75rem;
+  --t3m-dock-radius: 0.75rem;
+  --t3m-dock-border: color-mix(
+    in oklab,
+    var(--sidebar-foreground, currentColor) 14%,
+    transparent
+  );
+  --t3m-dock-surface: color-mix(
+    in oklab,
+    var(--card, var(--sidebar, transparent)) 94%,
+    transparent
+  );
+  --t3m-dock-shadow: 0 10px 28px rgb(0 0 0 / 0.3);
+}
+
+/* Bottom-right dock: the player sits above T3's sidebar footer actions,
+   which stay React-managed in place and are only repositioned with CSS. */
+[data-slot="sidebar-footer"] {
+  position: fixed !important;
+  right: var(--t3m-dock-right) !important;
+  bottom: var(--t3m-dock-bottom) !important;
+  left: auto !important;
+  top: auto !important;
+  z-index: 45 !important;
+  display: flex !important;
+  width: var(--t3m-dock-width) !important;
+  max-width: calc(100vw - 1.5rem);
+  margin: 0 !important;
+  padding: 0 var(--sidebar-content-inset, 0.5rem) 0.5rem !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+  box-sizing: border-box;
+  border: 1px solid var(--t3m-dock-border) !important;
+  border-top: 0 !important;
+  border-radius: 0 0 var(--t3m-dock-radius) var(--t3m-dock-radius) !important;
+  background: var(--t3m-dock-surface) !important;
+  box-shadow: var(--t3m-dock-shadow) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+
+/* Reverse the action row so the update action comes first, left to right. */
+[data-slot="sidebar-footer"] [data-slot="sidebar-menu"] {
+  flex-direction: row-reverse !important;
+  justify-content: flex-end !important;
+}
+
+[data-slot="sidebar-footer"] [data-sidebar-update] {
+  margin-inline-start: 0 !important;
+  margin-inline-end: 0 !important;
+}
+
 #t3-music-player {
   --t3m-foreground: var(
     --contrast-sidebar-foreground,
@@ -17,22 +72,38 @@
   );
   --t3m-ring: var(--contrast-ring, var(--ring, currentColor));
   box-sizing: border-box;
-  width: 100%;
+  position: fixed !important;
+  right: var(--t3m-dock-right) !important;
+  bottom: calc(
+    var(--t3m-dock-bottom) + var(--t3m-footer-height, 2.75rem)
+  ) !important;
+  left: auto !important;
+  top: auto !important;
+  z-index: 46 !important;
+  width: var(--t3m-dock-width) !important;
+  max-width: calc(100vw - 1.5rem);
   min-width: 0;
-  padding: 0 var(--sidebar-content-inset, 0.5rem);
-  margin: 0 0 0.125rem;
+  padding: 0.125rem 0 !important;
+  margin: 0 !important;
   color: var(--t3m-foreground);
   font: inherit;
   -webkit-app-region: no-drag;
+  border: 1px solid var(--t3m-dock-border) !important;
+  border-bottom: 0 !important;
+  border-radius: var(--t3m-dock-radius) var(--t3m-dock-radius) 0 0 !important;
+  background: var(--t3m-dock-surface) !important;
+  box-shadow: var(--t3m-dock-shadow) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
 }
 
 #t3-music-player[hidden] {
   display: none !important;
 }
 
-[data-collapsible="icon"] #t3-music-player,
-[data-collapsible="offcanvas"] #t3-music-player {
-  display: none !important;
+#t3-music-player[hidden] + [data-slot="sidebar-footer"] {
+  border-top: 1px solid var(--t3m-dock-border) !important;
+  border-radius: var(--t3m-dock-radius) !important;
 }
 
 #t3-music-player *,

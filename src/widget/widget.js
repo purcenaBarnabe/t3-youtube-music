@@ -451,6 +451,33 @@
     return node;
   }
 
+  let observedFooter = null;
+  let footerObserver = null;
+
+  function updateFooterHeight(footer) {
+    const parent = footer && footer.parentNode;
+    if (!parent || !parent.style) return;
+    const height = Math.ceil(footer.getBoundingClientRect().height);
+    parent.style.setProperty("--t3m-footer-height", `${height}px`);
+  }
+
+  function observeFooter(footer) {
+    if (observedFooter === footer) {
+      updateFooterHeight(footer);
+      return;
+    }
+    if (footerObserver) {
+      footerObserver.disconnect();
+      footerObserver = null;
+    }
+    observedFooter = footer;
+    updateFooterHeight(footer);
+    if (typeof ResizeObserver === "function") {
+      footerObserver = new ResizeObserver(() => updateFooterHeight(footer));
+      footerObserver.observe(footer);
+    }
+  }
+
   function ensureMounted() {
     const footer = findFooter();
     if (!footer || !footer.parentNode) {
@@ -464,6 +491,7 @@
     ) {
       footer.parentNode.insertBefore(root, footer);
     }
+    observeFooter(footer);
   }
 
   function scheduleMount() {
