@@ -457,8 +457,9 @@
   function updateFooterHeight(footer) {
     const parent = footer && footer.parentNode;
     if (!parent || !parent.style) return;
-    const height = Math.ceil(footer.getBoundingClientRect().height);
-    parent.style.setProperty("--t3m-footer-height", `${height}px`);
+    const height = footer.getBoundingClientRect().height;
+    const rounded = Math.round(height * 100) / 100;
+    parent.style.setProperty("--t3m-footer-height", `${rounded}px`);
   }
 
   function observeFooter(footer) {

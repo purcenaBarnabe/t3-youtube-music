@@ -562,7 +562,7 @@ test("widget CSS clips the dock shadow at the player and footer shared edge", ()
   );
   assert.match(
     WIDGET_CSS,
-    /#t3-music-player\[hidden\]\s*\+\s*\[data-slot="sidebar-footer"\]\s*\{[^}]*clip-path:\s*none/s,
+    /#t3-music-player\[hidden\]\s*\+\s*\[data-slot="sidebar-footer"\]\s*\{[^}]*clip-path:\s*none\s*!important/s,
   );
   assert.match(
     WIDGET_CSS,
@@ -600,6 +600,13 @@ test("widget keeps the dock offset in sync with the footer height", async (t) =>
   assert.equal(
     footer.parentElement.style.getPropertyValue("--t3m-footer-height"),
     "44px",
+  );
+
+  footerRect = { height: 40.5 };
+  observerCallback();
+  assert.equal(
+    footer.parentElement.style.getPropertyValue("--t3m-footer-height"),
+    "40.5px",
   );
 
   footerRect = { height: 61 };
