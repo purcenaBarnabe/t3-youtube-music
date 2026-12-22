@@ -5,3 +5,5 @@ dist.staging-*
 .DS_Store
 coverage/
 *.log
+
+.dist-stamp.json

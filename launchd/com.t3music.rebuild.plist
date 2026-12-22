@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.t3music.rebuild</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/env</string>
+    <string>node</string>
+    <string>/ABSOLUTE/PATH/TO/t3-youtube-music/scripts/rebuild-on-update.mjs</string>
+  </array>
+  <key>WorkingDirectory</key><string>/ABSOLUTE/PATH/TO/t3-youtube-music</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>WatchPaths</key>
+  <array>
+    <string>/Applications/T3 Code (Beta).app/Contents/Resources/app.asar</string>
+    <string>/Applications/T3 Code (Beta).app/Contents/Resources</string>
+    <string>/Applications/T3 Code (Beta).app</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/Users/YOU/Library/Logs/t3-music/rebuild.out.log</string>
+  <key>StandardErrorPath</key><string>/Users/YOU/Library/Logs/t3-music/rebuild.err.log</string>
+</dict>
+</plist>
