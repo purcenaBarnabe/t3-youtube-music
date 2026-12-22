@@ -128,6 +128,82 @@ function footerOf(document) {
   return document.querySelector('[data-slot="sidebar-footer"]');
 }
 
+function widgetCssRules() {
+  const css = WIDGET_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [];
+  const pattern = /([^{}]+)\{([^{}]*)\}/g;
+  let match;
+  while ((match = pattern.exec(css))) {
+    const selector = match[1].replace(/\s+/g, " ").trim();
+    if (selector.startsWith("@")) continue;
+    rules.push({ selector, body: match[2] });
+  }
+  return rules;
+}
+
+function ruleBody(rules, selector) {
+  const rule = rules.find((entry) => entry.selector === selector);
+  assert.ok(rule, `missing CSS rule for ${selector}`);
+  return rule.body;
+}
+
+function stubPlacement(window, options = {}) {
+  const viewport = {
+    width: 1200,
+    height: 800,
+    mobile: false,
+    ...options,
+  };
+  const frames = [];
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    get: () => viewport.width,
+  });
+  Object.defineProperty(window, "innerHeight", {
+    configurable: true,
+    get: () => viewport.height,
+  });
+  window.matchMedia = (query) => ({
+    matches: viewport.mobile && query === "(max-width: 767px)",
+    media: query,
+  });
+  window.requestAnimationFrame = (callback) => {
+    frames.push(callback);
+    return frames.length;
+  };
+  return {
+    viewport,
+    frames,
+    flushFrame() {
+      const batch = frames.splice(0);
+      for (const callback of batch) callback(0);
+    },
+  };
+}
+
+function addComposer(document, rect, { fallback = false } = {}) {
+  const composer = document.createElement("div");
+  if (fallback) {
+    composer.setAttribute("data-chat-composer-form", "");
+  } else {
+    composer.setAttribute("data-slot", "composer-shell");
+  }
+  composer.getBoundingClientRect = () => {
+    const top = rect.top ?? 0;
+    const bottom = rect.bottom ?? 800;
+    return {
+      left: rect.left,
+      right: rect.right,
+      top,
+      bottom,
+      width: rect.right - rect.left,
+      height: bottom - top,
+    };
+  };
+  document.body.appendChild(composer);
+  return composer;
+}
+
 test("widget mounts directly above the installed sidebar footer and shows the closed row", async (t) => {
   const { document, bridge } = setup(t);
   const footer = footerOf(document);
@@ -508,41 +584,42 @@ test("widget CSS follows T3 sidebar theme tokens and SpotifyMiniPlayer proportio
 });
 
 test("widget CSS docks the player and sidebar actions at the bottom-right with reversed icons", () => {
-  assert.match(
-    WIDGET_CSS,
-    /\[data-slot="sidebar-footer"\]\s*\{[^}]*position:\s*fixed\s*!important/s,
+  const rules = widgetCssRules();
+  const footerFloating = ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] [data-slot="sidebar-footer"]',
   );
-  assert.match(
-    WIDGET_CSS,
-    /\[data-slot="sidebar-footer"\]\s*\{[^}]*right:\s*var\(--t3m-dock-right/s,
+  assert.match(footerFloating, /position:\s*fixed\s*!important/);
+  assert.match(footerFloating, /right:\s*var\(--t3m-dock-right/);
+  assert.match(footerFloating, /bottom:\s*var\(--t3m-dock-bottom/);
+  assert.match(footerFloating, /width:\s*var\(--t3m-dock-width/);
+  assert.match(footerFloating, /max-width:\s*calc\(100vw - 1\.5rem\)/);
+  const menu = ruleBody(
+    rules,
+    ':root[data-t3m-dock] [data-slot="sidebar-footer"] [data-slot="sidebar-menu"]',
   );
-  assert.match(
-    WIDGET_CSS,
-    /\[data-slot="sidebar-footer"\]\s*\{[^}]*bottom:\s*var\(--t3m-dock-bottom/s,
+  assert.match(menu, /flex-direction:\s*row-reverse/);
+  assert.match(menu, /justify-content:\s*flex-start/);
+  const update = ruleBody(
+    rules,
+    ':root[data-t3m-dock] [data-slot="sidebar-footer"] [data-sidebar-update]',
   );
-  assert.match(
-    WIDGET_CSS,
-    /\[data-slot="sidebar-footer"\] \[data-slot="sidebar-menu"\]\s*\{[^}]*flex-direction:\s*row-reverse/s,
+  assert.match(update, /margin-inline-start:\s*0/);
+  assert.match(update, /margin-inline-end:\s*auto/);
+  const playerFloating = ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] #t3-music-player',
   );
+  assert.match(playerFloating, /position:\s*fixed\s*!important/);
   assert.match(
-    WIDGET_CSS,
-    /\[data-slot="sidebar-footer"\] \[data-slot="sidebar-menu"\]\s*\{[^}]*justify-content:\s*flex-start/s,
+    playerFloating,
+    /bottom:\s*calc\(\s*var\(--t3m-dock-bottom\)\s*\+\s*var\(--t3m-footer-height/s,
   );
-  assert.match(
-    WIDGET_CSS,
-    /\[data-slot="sidebar-footer"\] \[data-sidebar-update\]\s*\{[^}]*margin-inline-start:\s*0[^}]*margin-inline-end:\s*auto/s,
-  );
-  assert.match(
-    WIDGET_CSS,
-    /#t3-music-player\s*\{[^}]*position:\s*fixed\s*!important/s,
-  );
-  assert.match(
-    WIDGET_CSS,
-    /#t3-music-player\s*\{[^}]*bottom:\s*calc\(\s*var\(--t3m-dock-bottom\)\s*\+\s*var\(--t3m-footer-height/s,
-  );
-  assert.match(
-    WIDGET_CSS,
-    /#t3-music-player\[hidden\]\s*\+\s*\[data-slot="sidebar-footer"\]/,
+  assert.match(playerFloating, /width:\s*var\(--t3m-dock-width/);
+  assert.match(playerFloating, /max-width:\s*calc\(100vw - 1\.5rem\)/);
+  ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] #t3-music-player[hidden] + [data-slot="sidebar-footer"]',
   );
   assert.doesNotMatch(
     WIDGET_CSS,
@@ -551,27 +628,107 @@ test("widget CSS docks the player and sidebar actions at the bottom-right with r
   assert.doesNotMatch(WIDGET_CSS, /\[data-collapsible="offcanvas"\]/);
 });
 
+test("widget CSS scopes every floating-only rule and leaves no unscoped fixed dock", () => {
+  const rules = widgetCssRules();
+  const floatingRules = rules.filter((rule) =>
+    rule.selector.includes(':root[data-t3m-dock="floating"]'),
+  );
+  const nonFloatingRules = rules.filter(
+    (rule) => !rule.selector.includes(':root[data-t3m-dock="floating"]'),
+  );
+  assert.ok(floatingRules.length >= 2);
+  assert.ok(
+    nonFloatingRules.every((rule) => !/position:\s*fixed/.test(rule.body)),
+    "position: fixed is only allowed in floating-scoped rules",
+  );
+  assert.ok(
+    nonFloatingRules.every((rule) => !/--t3m-footer-height/.test(rule.body)),
+    "the footer height offset is only allowed in floating-scoped rules",
+  );
+  for (const property of [
+    /box-shadow:\s*var\(--t3m-dock-shadow/,
+    /background:\s*var\(--t3m-dock-surface/,
+    /backdrop-filter:\s*blur/,
+    /border-radius:[^;]*var\(--t3m-dock-radius/,
+    /clip-path:\s*inset/,
+    /right:\s*var\(--t3m-dock-right/,
+    /bottom:\s*var\(--t3m-dock-bottom/,
+    /max-width:\s*calc\(100vw - 1\.5rem\)/,
+  ]) {
+    const violations = nonFloatingRules
+      .filter((rule) => property.test(rule.body))
+      .map((rule) => rule.selector);
+    assert.deepEqual(
+      violations,
+      [],
+      `${property} must only appear in floating-scoped rules`,
+    );
+  }
+});
+
+test("widget CSS renders the player in flow inside the sidebar without card chrome", () => {
+  const rules = widgetCssRules();
+  const sidebarPlayer = ruleBody(
+    rules,
+    ':root[data-t3m-dock="sidebar"] #t3-music-player',
+  );
+  assert.match(sidebarPlayer, /position:\s*static/);
+  assert.match(sidebarPlayer, /width:\s*100%/);
+  assert.match(sidebarPlayer, /background:\s*transparent/);
+  assert.match(sidebarPlayer, /border:\s*0/);
+  assert.match(sidebarPlayer, /box-shadow:\s*none/);
+  assert.match(sidebarPlayer, /-webkit-backdrop-filter:\s*none/);
+  assert.match(sidebarPlayer, /backdrop-filter:\s*none/);
+  const footerRules = rules.filter((rule) =>
+    rule.selector.includes('[data-slot="sidebar-footer"]'),
+  );
+  assert.ok(
+    footerRules.every((rule) => rule.selector.includes(":root[data-t3m-dock")),
+    "footer overrides require an active dock mode",
+  );
+  const fixedSelectors = rules
+    .filter((rule) => /position:\s*fixed/.test(rule.body))
+    .map((rule) => rule.selector)
+    .sort();
+  assert.deepEqual(fixedSelectors, [
+    ':root[data-t3m-dock="floating"] #t3-music-player',
+    ':root[data-t3m-dock="floating"] [data-slot="sidebar-footer"]',
+  ]);
+});
+
 test("widget CSS clips the dock shadow at the player and footer shared edge", () => {
-  assert.match(
-    WIDGET_CSS,
-    /#t3-music-player\s*\{[^}]*clip-path:\s*inset\(\s*-40px\s+-40px\s+0\s+-40px\s*\)/s,
+  const rules = widgetCssRules();
+  const playerFloating = ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] #t3-music-player',
   );
   assert.match(
-    WIDGET_CSS,
-    /\[data-slot="sidebar-footer"\]\s*\{[^}]*clip-path:\s*inset\(\s*0\s+-40px\s+-40px\s+-40px\s*\)/s,
+    playerFloating,
+    /clip-path:\s*inset\(\s*-40px\s+-40px\s+0\s+-40px\s*\)/,
+  );
+  assert.match(playerFloating, /border-bottom:\s*0\s*!important/);
+  const footerFloating = ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] [data-slot="sidebar-footer"]',
   );
   assert.match(
-    WIDGET_CSS,
-    /#t3-music-player\[hidden\]\s*\+\s*\[data-slot="sidebar-footer"\]\s*\{[^}]*clip-path:\s*none\s*!important/s,
+    footerFloating,
+    /clip-path:\s*inset\(\s*0\s+-40px\s+-40px\s+-40px\s*\)/,
+  );
+  assert.match(footerFloating, /border-top:\s*0\s*!important/);
+  const hiddenFooter = ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] #t3-music-player[hidden] + [data-slot="sidebar-footer"]',
   );
   assert.match(
-    WIDGET_CSS,
-    /#t3-music-player\s*\{[^}]*border-bottom:\s*0\s*!important/s,
+    hiddenFooter,
+    /border-top:\s*1px solid var\(--t3m-dock-border\)\s*!important/,
   );
   assert.match(
-    WIDGET_CSS,
-    /\[data-slot="sidebar-footer"\]\s*\{[^}]*border-top:\s*0\s*!important/s,
+    hiddenFooter,
+    /border-radius:\s*var\(--t3m-dock-radius\)\s*!important/,
   );
+  assert.match(hiddenFooter, /clip-path:\s*none\s*!important/);
 });
 
 test("widget re-measures the footer height when the player goes from hidden to visible", async (t) => {
@@ -652,4 +809,241 @@ test("widget keeps the dock offset in sync with the footer height", async (t) =>
     footer.parentElement.style.getPropertyValue("--t3m-footer-height"),
     "61px",
   );
+});
+
+test("widget floats the dock at 320px when the composer is out of the way", (t) => {
+  let placement;
+  const { document } = setup(t, {
+    prepare(window, doc) {
+      placement = stubPlacement(window, { width: 1200, height: 800 });
+      addComposer(doc, { left: 16, right: 300 });
+    },
+  });
+  placement.flushFrame();
+  const docEl = document.documentElement;
+  assert.equal(docEl.dataset.t3mDock, "floating");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "320px");
+});
+
+test("widget shrinks the floating dock to the largest width that clears the composer", (t) => {
+  let placement;
+  const { document } = setup(t, {
+    prepare(window, doc) {
+      placement = stubPlacement(window, { width: 1000, height: 800 });
+      // Dock right edge is 988; 988 - 720 - 8 = 260 -> largest step is 256.
+      addComposer(doc, { left: 0, right: 720 });
+    },
+  });
+  placement.flushFrame();
+  const docEl = document.documentElement;
+  assert.equal(docEl.dataset.t3mDock, "floating");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "256px");
+});
+
+test("widget moves the dock into the sidebar when less than 240px remains", (t) => {
+  let placement;
+  const { document } = setup(t, {
+    prepare(window, doc) {
+      placement = stubPlacement(window, { width: 1000, height: 800 });
+      // 988 - 760 - 8 = 220 -> no candidate width fits.
+      addComposer(doc, { left: 0, right: 760 });
+    },
+  });
+  placement.flushFrame();
+  const docEl = document.documentElement;
+  assert.equal(docEl.dataset.t3mDock, "sidebar");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "");
+});
+
+test("widget places the dock in the sidebar below 768px", (t) => {
+  let placement;
+  const { window, document } = setup(t, {
+    prepare(win, doc) {
+      placement = stubPlacement(win, {
+        width: 767,
+        height: 800,
+        mobile: true,
+      });
+      addComposer(doc, { left: 16, right: 300 });
+    },
+  });
+  const docEl = document.documentElement;
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "sidebar");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "");
+
+  placement.viewport.width = 768;
+  placement.viewport.mobile = false;
+  window.dispatchEvent(new window.Event("resize"));
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "floating");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "320px");
+});
+
+test("widget keeps sidebar placement until 16px clearance fits after a collision", (t) => {
+  let placement;
+  const composerRect = { left: 0, right: 760 };
+  const { window, document } = setup(t, {
+    prepare(win, doc) {
+      placement = stubPlacement(win, { width: 1000, height: 800 });
+      addComposer(doc, composerRect);
+    },
+  });
+  const docEl = document.documentElement;
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "sidebar");
+  // Fits 240px with 8px clearance (988 - 736 - 8 = 244) but not 16px (236).
+  composerRect.right = 736;
+  window.dispatchEvent(new window.Event("resize"));
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "sidebar");
+  // At 16px clearance 240px fits exactly (988 - 732 - 16 = 240).
+  composerRect.right = 732;
+  window.dispatchEvent(new window.Event("resize"));
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "floating");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "240px");
+});
+
+test("widget does not apply collision hysteresis after mobile sidebar mode", (t) => {
+  let placement;
+  const composerRect = { left: 0, right: 736 };
+  const { window, document } = setup(t, {
+    prepare(win, doc) {
+      placement = stubPlacement(win, {
+        width: 700,
+        height: 800,
+        mobile: true,
+      });
+      addComposer(doc, composerRect);
+    },
+  });
+  const docEl = document.documentElement;
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "sidebar");
+  placement.viewport.width = 1000;
+  placement.viewport.mobile = false;
+  window.dispatchEvent(new window.Event("resize"));
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "floating");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "240px");
+});
+
+test("widget ignores zero-size composers and falls back to the chat composer form", (t) => {
+  let placement;
+  const { document } = setup(t, {
+    prepare(window, doc) {
+      placement = stubPlacement(window, { width: 1000, height: 800 });
+      const zeroSize = addComposer(doc, { left: 0, right: 0, bottom: 0 });
+      zeroSize.getBoundingClientRect = () => ({
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+      });
+    },
+  });
+  placement.flushFrame();
+  assert.equal(document.documentElement.dataset.t3mDock, "floating");
+  assert.equal(
+    document.documentElement.style.getPropertyValue("--t3m-dock-width"),
+    "320px",
+  );
+
+  let fallbackPlacement;
+  const fallback = setup(t, {
+    prepare(window, doc) {
+      fallbackPlacement = stubPlacement(window, { width: 1000, height: 800 });
+      addComposer(doc, { left: 0, right: 720 }, { fallback: true });
+    },
+  });
+  fallbackPlacement.flushFrame();
+  assert.equal(fallback.document.documentElement.dataset.t3mDock, "floating");
+  assert.equal(
+    fallback.document.documentElement.style.getPropertyValue(
+      "--t3m-dock-width",
+    ),
+    "256px",
+  );
+});
+
+test("widget coalesces placement checks per frame and only writes changed values", async (t) => {
+  let placement;
+  const { window, document } = setup(t, {
+    prepare(win, doc) {
+      placement = stubPlacement(win, { width: 1000, height: 800 });
+      addComposer(doc, { left: 16, right: 300 });
+    },
+  });
+  const docEl = document.documentElement;
+  assert.equal(placement.frames.length, 1);
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "floating");
+  assert.equal(placement.frames.length, 0);
+
+  const writes = [];
+  const observer = new window.MutationObserver((mutations) => {
+    for (const mutation of mutations) writes.push(mutation.attributeName);
+  });
+  observer.observe(docEl, {
+    attributes: true,
+    attributeFilter: ["data-t3m-dock", "style"],
+  });
+  window.dispatchEvent(new window.Event("resize"));
+  window.dispatchEvent(new window.Event("resize"));
+  window.dispatchEvent(new window.Event("resize"));
+  assert.equal(placement.frames.length, 1);
+  placement.flushFrame();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  observer.disconnect();
+  assert.deepEqual(writes, []);
+});
+
+test("widget re-checks placement when the composer or footer resizes", (t) => {
+  let placement;
+  const composerRect = { left: 0, right: 720 };
+  let composerCallback = null;
+  let composerOptions = null;
+  let footerCallback = null;
+  const { document } = setup(t, {
+    prepare(win, doc) {
+      placement = stubPlacement(win, { width: 1000, height: 800 });
+      addComposer(doc, composerRect);
+      win.ResizeObserver = class {
+        constructor(callback) {
+          this.callback = callback;
+        }
+        observe(target, options) {
+          const slot = target.getAttribute("data-slot");
+          if (slot === "composer-shell") {
+            composerCallback = this.callback;
+            composerOptions = options;
+          }
+          if (slot === "sidebar-footer") footerCallback = this.callback;
+        }
+        unobserve() {}
+        disconnect() {}
+      };
+    },
+  });
+  const docEl = document.documentElement;
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "floating");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "256px");
+  assert.equal(typeof composerCallback, "function");
+  assert.equal(composerOptions?.box, "border-box");
+  assert.equal(typeof footerCallback, "function");
+
+  composerRect.right = 760;
+  composerCallback();
+  assert.equal(placement.frames.length, 1);
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "sidebar");
+
+  footerCallback();
+  assert.equal(placement.frames.length, 1);
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "sidebar");
 });

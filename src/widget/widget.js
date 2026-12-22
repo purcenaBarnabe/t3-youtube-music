@@ -32,6 +32,12 @@
     /^i\.ytimg\.com$/,
     /^img\.youtube\.com$/,
   ];
+  const MOBILE_QUERY = "(max-width: 767px)";
+  const DOCK_MARGIN = 12;
+  const DOCK_CLEARANCE = 8;
+  const DOCK_HYSTERESIS_CLEARANCE = 16;
+  const DEFAULT_DOCK_HEIGHT = 88;
+  const DOCK_WIDTHS = [320, 312, 304, 296, 288, 280, 272, 264, 256, 248, 240];
 
   function sanitizeArtworkUrl(raw) {
     if (typeof raw !== "string" || raw.trim() === "") return null;
@@ -60,6 +66,11 @@
   let refreshing = false;
   let mountScheduled = false;
   let pollTimer = null;
+  let measuredFooterHeight = 0;
+  let dockMode = null;
+  let dockWidth = null;
+  let collisionSidebar = false;
+  let placementScheduled = false;
 
   function cleanTrack(raw) {
     if (!raw || typeof raw !== "object") return null;
@@ -378,12 +389,15 @@
       lastRenderKey = null;
       progressFill = null;
       remeasureFooterIfVisibilityChanged(wasHidden);
+      if (!wasHidden) scheduleDockPlacement();
       return;
     }
 
     const key = viewKeyFor(snapshot);
+    let rebuilt = false;
     if (key !== lastRenderKey) {
       lastRenderKey = key;
+      rebuilt = true;
       progressFill = null;
       let content;
       if (snapshot.phase === "closed") {
@@ -405,6 +419,7 @@
     }
     root.hidden = false;
     remeasureFooterIfVisibilityChanged(wasHidden);
+    if (wasHidden || rebuilt) scheduleDockPlacement();
     updateProgress();
   }
 
@@ -461,11 +476,14 @@
 
   let observedFooter = null;
   let footerObserver = null;
+  let composerObserver = null;
+  const observedComposers = new Set();
 
   function updateFooterHeight(footer) {
     const parent = footer && footer.parentNode;
     if (!parent || !parent.style) return;
     const height = footer.getBoundingClientRect().height;
+    measuredFooterHeight = Number.isFinite(height) && height > 0 ? height : 0;
     const rounded = Math.round(height * 100) / 100;
     parent.style.setProperty("--t3m-footer-height", `${rounded}px`);
   }
@@ -482,8 +500,161 @@
     observedFooter = footer;
     updateFooterHeight(footer);
     if (typeof ResizeObserver === "function") {
-      footerObserver = new ResizeObserver(() => updateFooterHeight(footer));
+      footerObserver = new ResizeObserver(() => {
+        updateFooterHeight(footer);
+        scheduleDockPlacement();
+      });
       footerObserver.observe(footer, { box: "border-box" });
+    }
+  }
+
+  function requestPlacementFrame(callback) {
+    if (typeof globalThis.requestAnimationFrame === "function") {
+      return globalThis.requestAnimationFrame(callback);
+    }
+    return setTimeout(callback, 16);
+  }
+
+  function scheduleDockPlacement() {
+    if (placementScheduled) return;
+    placementScheduled = true;
+    requestPlacementFrame(() => {
+      placementScheduled = false;
+      applyDockPlacement();
+    });
+  }
+
+  function isMobileViewport() {
+    if (typeof globalThis.matchMedia !== "function") return false;
+    try {
+      return Boolean(globalThis.matchMedia(MOBILE_QUERY).matches);
+    } catch {
+      return false;
+    }
+  }
+
+  function rectsOverlap(a, b) {
+    return (
+      a.left < b.right &&
+      a.right > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top
+    );
+  }
+
+  function chooseDockPlacement({
+    viewportWidth,
+    viewportHeight,
+    dockHeight,
+    composerRects = [],
+    isMobile = false,
+    previousMode = null,
+  }) {
+    if (isMobile) return { mode: "sidebar", width: null };
+    const height =
+      Number.isFinite(dockHeight) && dockHeight > 0
+        ? dockHeight
+        : DEFAULT_DOCK_HEIGHT;
+    const right = viewportWidth - DOCK_MARGIN;
+    const bottom = viewportHeight - DOCK_MARGIN;
+    const top = bottom - height;
+    const maxWidth = viewportWidth - DOCK_MARGIN * 2;
+    const clearance =
+      previousMode === "sidebar" ? DOCK_HYSTERESIS_CLEARANCE : DOCK_CLEARANCE;
+    for (const candidate of DOCK_WIDTHS) {
+      const width = Math.min(candidate, maxWidth);
+      if (width <= 0) continue;
+      const dockRect = { left: right - width, right, top, bottom };
+      const blocked = composerRects.some((rect) =>
+        rectsOverlap(dockRect, {
+          left: rect.left - clearance,
+          right: rect.right + clearance,
+          top: rect.top - clearance,
+          bottom: rect.bottom + clearance,
+        }),
+      );
+      if (!blocked) return { mode: "floating", width };
+    }
+    return { mode: "sidebar", width: null };
+  }
+
+  function findComposerElements() {
+    if (typeof document === "undefined" || !document) return [];
+    let elements = document.querySelectorAll('[data-slot="composer-shell"]');
+    if (elements.length === 0) {
+      elements = document.querySelectorAll("[data-chat-composer-form]");
+    }
+    return Array.from(elements);
+  }
+
+  function syncComposerObserver(composers) {
+    if (typeof ResizeObserver !== "function") return;
+    const current = new Set(composers);
+    for (const composer of Array.from(observedComposers)) {
+      if (current.has(composer)) continue;
+      if (
+        composerObserver &&
+        typeof composerObserver.unobserve === "function"
+      ) {
+        composerObserver.unobserve(composer);
+      }
+      observedComposers.delete(composer);
+    }
+    for (const composer of current) {
+      if (observedComposers.has(composer)) continue;
+      if (!composerObserver) {
+        composerObserver = new ResizeObserver(() => scheduleDockPlacement());
+      }
+      composerObserver.observe(composer, { box: "border-box" });
+      observedComposers.add(composer);
+    }
+  }
+
+  function applyDockPlacement() {
+    if (typeof document === "undefined" || !document.documentElement) return;
+    const docEl = document.documentElement;
+    const viewportWidth = Number(globalThis.innerWidth) || 0;
+    const viewportHeight = Number(globalThis.innerHeight) || 0;
+    const isMobile = isMobileViewport();
+    const composers = findComposerElements();
+    syncComposerObserver(composers);
+    const composerRects = [];
+    for (const composer of composers) {
+      const rect = composer.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        composerRects.push({
+          left: rect.left,
+          right: rect.right,
+          top: rect.top,
+          bottom: rect.bottom,
+        });
+      }
+    }
+    const playerHeight =
+      root && !root.hidden ? root.getBoundingClientRect().height || 0 : 0;
+    const measured = measuredFooterHeight + playerHeight;
+    const result = chooseDockPlacement({
+      viewportWidth,
+      viewportHeight,
+      dockHeight: measured > 0 ? measured : DEFAULT_DOCK_HEIGHT,
+      composerRects,
+      isMobile,
+      previousMode: collisionSidebar ? "sidebar" : "floating",
+    });
+    collisionSidebar = result.mode === "sidebar" && !isMobile;
+    if (dockMode !== result.mode) {
+      dockMode = result.mode;
+      docEl.setAttribute("data-t3m-dock", result.mode);
+    }
+    if (result.mode === "floating") {
+      const width = `${result.width}px`;
+      if (dockWidth !== width) {
+        dockWidth = width;
+        docEl.style.setProperty("--t3m-dock-width", width);
+      }
+    } else if (dockWidth !== null) {
+      dockWidth = null;
+      docEl.style.removeProperty("--t3m-dock-width");
     }
   }
 
@@ -501,6 +672,7 @@
       footer.parentNode.insertBefore(root, footer);
     }
     observeFooter(footer);
+    scheduleDockPlacement();
   }
 
   function scheduleMount() {
@@ -514,6 +686,9 @@
 
   function startObserver() {
     ensureMounted();
+    if (typeof globalThis.addEventListener === "function") {
+      globalThis.addEventListener("resize", scheduleDockPlacement);
+    }
     const observer = new MutationObserver(() => {
       const footer = findFooter();
       if (
@@ -524,6 +699,7 @@
       ) {
         scheduleMount();
       }
+      scheduleDockPlacement();
     });
     const target = document.documentElement || document;
     observer.observe(target, { childList: true, subtree: true });

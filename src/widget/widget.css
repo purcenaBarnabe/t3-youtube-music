@@ -17,9 +17,21 @@
   --t3m-dock-shadow: 0 10px 28px rgb(0 0 0 / 0.3);
 }
 
-/* Bottom-right dock: the player sits above T3's sidebar footer actions,
-   which stay React-managed in place and are only repositioned with CSS. */
-[data-slot="sidebar-footer"] {
+/* Action order applies in both dock placements. */
+:root[data-t3m-dock] [data-slot="sidebar-footer"] [data-slot="sidebar-menu"] {
+  flex-direction: row-reverse !important;
+  justify-content: flex-start !important;
+}
+
+:root[data-t3m-dock] [data-slot="sidebar-footer"] [data-sidebar-update] {
+  margin-inline-start: 0 !important;
+  margin-inline-end: auto !important;
+}
+
+/* Floating bottom-right dock: the player sits above T3's sidebar footer
+   actions, which stay React-managed in place and are only repositioned with
+   CSS. With no data-t3m-dock attribute T3's native layout is left untouched. */
+:root[data-t3m-dock="floating"] [data-slot="sidebar-footer"] {
   position: fixed !important;
   right: var(--t3m-dock-right) !important;
   bottom: var(--t3m-dock-bottom) !important;
@@ -44,18 +56,6 @@
   backdrop-filter: blur(16px) saturate(1.2);
 }
 
-/* Reverse the action row: the update action sits at the left edge when present
-   and the four always-visible actions align to the right edge of the widget. */
-[data-slot="sidebar-footer"] [data-slot="sidebar-menu"] {
-  flex-direction: row-reverse !important;
-  justify-content: flex-start !important;
-}
-
-[data-slot="sidebar-footer"] [data-sidebar-update] {
-  margin-inline-start: 0 !important;
-  margin-inline-end: auto !important;
-}
-
 #t3-music-player {
   --t3m-foreground: var(
     --contrast-sidebar-foreground,
@@ -74,6 +74,15 @@
   );
   --t3m-ring: var(--contrast-ring, var(--ring, currentColor));
   box-sizing: border-box;
+  min-width: 0;
+  padding: 0.125rem 0 !important;
+  margin: 0 !important;
+  color: var(--t3m-foreground);
+  font: inherit;
+  -webkit-app-region: no-drag;
+}
+
+:root[data-t3m-dock="floating"] #t3-music-player {
   position: fixed !important;
   right: var(--t3m-dock-right) !important;
   bottom: calc(
@@ -84,12 +93,6 @@
   z-index: 46 !important;
   width: var(--t3m-dock-width) !important;
   max-width: calc(100vw - 1.5rem);
-  min-width: 0;
-  padding: 0.125rem 0 !important;
-  margin: 0 !important;
-  color: var(--t3m-foreground);
-  font: inherit;
-  -webkit-app-region: no-drag;
   border: 1px solid var(--t3m-dock-border) !important;
   border-bottom: 0 !important;
   border-radius: var(--t3m-dock-radius) var(--t3m-dock-radius) 0 0 !important;
@@ -100,11 +103,28 @@
   backdrop-filter: blur(16px) saturate(1.2);
 }
 
+/* Sidebar placement: the player joins T3's footer in normal flow at the bottom
+   of the left sidebar, like T3's own footer content. */
+:root[data-t3m-dock="sidebar"] #t3-music-player {
+  position: static;
+  width: 100%;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  clip-path: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 #t3-music-player[hidden] {
   display: none !important;
 }
 
-#t3-music-player[hidden] + [data-slot="sidebar-footer"] {
+:root[data-t3m-dock="floating"]
+  #t3-music-player[hidden]
+  + [data-slot="sidebar-footer"] {
   border-top: 1px solid var(--t3m-dock-border) !important;
   border-radius: var(--t3m-dock-radius) !important;
   clip-path: none !important;
