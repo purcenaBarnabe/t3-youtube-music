@@ -202,43 +202,59 @@ export function extractStateFromDocument(doc, win) {
 
   let positionMs = 0;
   let durationMs = 0;
-  if (
+  const hasVideoTime =
     video &&
     Number.isFinite(video.duration) &&
     video.duration > 0 &&
-    Number.isFinite(video.currentTime)
-  ) {
-    durationMs = Math.round(video.duration * 1000);
-    positionMs = Math.round(clamp(video.currentTime, 0, video.duration) * 1000);
-  } else {
-    const timeInfo = clean(
-      (player && player.querySelector(".time-info")?.textContent) || "",
-    );
-    const timeTokens = timeInfo.match(/\d+:\d{2}(?::\d{2})?/g) || [];
-    if (timeTokens.length >= 2) {
-      const parsedPosition = toMs(timeTokens[0]);
-      const parsedDuration = toMs(timeTokens[timeTokens.length - 1]);
-      if (parsedDuration && parsedDuration > 0) {
-        durationMs = parsedDuration;
-        if (parsedPosition !== null) positionMs = parsedPosition;
-      }
+    Number.isFinite(video.currentTime);
+
+  const timeInfo = clean(
+    (player && player.querySelector(".time-info")?.textContent) || "",
+  );
+  const timeTokens = timeInfo.match(/\d+:\d{2}(?::\d{2})?/g) || [];
+  let barDurationMs = 0;
+  let barPositionMs = 0;
+  if (timeTokens.length >= 2) {
+    const parsedPosition = toMs(timeTokens[0]);
+    const parsedDuration = toMs(timeTokens[timeTokens.length - 1]);
+    if (parsedDuration && parsedDuration > 0) {
+      barDurationMs = parsedDuration;
+      if (parsedPosition !== null) barPositionMs = parsedPosition;
     }
+  }
+
+  if (barDurationMs > 0) {
     const slider =
       doc.querySelector("#progress-bar") ||
       (player && player.querySelector("tp-yt-paper-slider#progress-bar"));
-    if (durationMs > 0 && slider) {
-      const max = Number(
-        slider.getAttribute("aria-valuemax") ?? slider.max ?? 100,
-      );
-      const value = Number(
-        slider.getAttribute("aria-valuenow") ?? slider.value ?? 0,
-      );
-      if (Number.isFinite(max) && max > 0 && Number.isFinite(value)) {
-        const fraction = clamp(value / max, 0, 1);
-        positionMs = Math.round(fraction * durationMs);
+    let sliderPositionMs = null;
+    if (slider) {
+      const max = Number(slider.getAttribute("aria-valuemax") ?? slider.max);
+      const now = Number(slider.getAttribute("aria-valuenow") ?? slider.value);
+      if (Number.isFinite(max) && max > 0 && Number.isFinite(now)) {
+        sliderPositionMs = Math.round(clamp(now / max, 0, 1) * barDurationMs);
       }
     }
-    if (durationMs > 0) positionMs = clamp(positionMs, 0, durationMs);
+    if (sliderPositionMs !== null) barPositionMs = sliderPositionMs;
+    barPositionMs = clamp(barPositionMs, 0, barDurationMs);
+
+    const videoAgrees =
+      hasVideoTime &&
+      Math.abs(video.duration * 1000 - barDurationMs) <= 2000 &&
+      Math.abs(video.currentTime * 1000 - barPositionMs) <= 2000;
+    if (videoAgrees) {
+      durationMs = Math.round(video.duration * 1000);
+      positionMs = Math.round(
+        clamp(video.currentTime, 0, video.duration) * 1000,
+      );
+      positionMs = clamp(positionMs, 0, durationMs);
+    } else {
+      durationMs = barDurationMs;
+      positionMs = barPositionMs;
+    }
+  } else if (hasVideoTime) {
+    durationMs = Math.round(video.duration * 1000);
+    positionMs = Math.round(clamp(video.currentTime, 0, video.duration) * 1000);
   }
 
   if (!title) {

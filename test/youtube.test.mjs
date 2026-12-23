@@ -132,6 +132,68 @@ test("prefers video element time/isPlaying and falls back to mediaSession metada
   assert.equal(mediaState.track.isPlaying, false);
 });
 
+function progressStateOf({
+  timeInfo,
+  sliderNow,
+  sliderMax,
+  videoDuration,
+  videoCurrentTime,
+}) {
+  const sliderAttrs =
+    sliderNow === undefined
+      ? ""
+      : ` aria-valuenow="${sliderNow}" aria-valuemax="${sliderMax}"`;
+  const dom = domFrom(`<!doctype html><html><body>
+    <ytmusic-player-bar>
+      <yt-formatted-string class="title">Progress Song</yt-formatted-string>
+      <tp-yt-paper-slider id="progress-bar"${sliderAttrs}></tp-yt-paper-slider>
+      ${timeInfo === undefined ? "" : `<span class="time-info">${timeInfo}</span>`}
+    </ytmusic-player-bar>
+    <ytmusic-player><video></video></ytmusic-player>
+  </body></html>`);
+  const video = dom.window.document.querySelector("video");
+  Object.defineProperties(video, {
+    duration: { value: videoDuration, configurable: true },
+    currentTime: { value: videoCurrentTime, configurable: true },
+    paused: { value: false, configurable: true },
+    ended: { value: false, configurable: true },
+  });
+  return extractStateFromDocument(dom.window.document, dom.window).track;
+}
+
+test("reads track time from player bar when gapless video timeline spans tracks", () => {
+  const track = progressStateOf({
+    timeInfo: "1:28 / 3:38",
+    sliderNow: 88,
+    sliderMax: 218,
+    videoDuration: 459.25,
+    videoCurrentTime: 347.68,
+  });
+  assert.equal(track.durationMs, 218000);
+  assert.equal(track.positionMs, 88000);
+});
+
+test("uses video time when it agrees with player bar values", () => {
+  const track = progressStateOf({
+    timeInfo: "1:28 / 3:38",
+    sliderNow: 88,
+    sliderMax: 218,
+    videoDuration: 218.4,
+    videoCurrentTime: 88.6,
+  });
+  assert.equal(track.durationMs, 218400);
+  assert.equal(track.positionMs, 88600);
+});
+
+test("uses video time when player bar has no time info", () => {
+  const track = progressStateOf({
+    videoDuration: 200,
+    videoCurrentTime: 50,
+  });
+  assert.equal(track.durationMs, 200000);
+  assert.equal(track.positionMs, 50000);
+});
+
 test("finds artwork inside YouTube Music's open shadow img host", () => {
   const dom = domFrom(`<!doctype html><html><body>
     <ytmusic-player-bar>
