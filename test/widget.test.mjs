@@ -608,6 +608,22 @@ test("widget CSS docks the player and sidebar actions at the bottom-right with r
   );
   assert.match(update, /margin-inline-start:\s*0/);
   assert.match(update, /margin-inline-end:\s*auto/);
+  const floatingMenu = ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] [data-slot="sidebar-footer"] [data-slot="sidebar-menu"]',
+  );
+  assert.match(floatingMenu, /justify-content:\s*space-around\s*!important/);
+  const floatingItems = ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] [data-slot="sidebar-footer"] [data-slot="sidebar-menu"] > *',
+  );
+  assert.match(floatingItems, /margin-inline:\s*0\s*!important/);
+  const floatingUpdate = ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] [data-slot="sidebar-footer"] [data-sidebar-update]',
+  );
+  assert.match(floatingUpdate, /flex:\s*0 0 auto\s*!important/);
+  assert.match(floatingUpdate, /width:\s*2rem\s*!important/);
   const playerFloating = ruleBody(
     rules,
     ':root[data-t3m-dock="floating"] #t3-music-player',

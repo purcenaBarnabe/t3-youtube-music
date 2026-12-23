@@ -28,6 +28,31 @@
   margin-inline-end: auto !important;
 }
 
+/* In the floating card the actions spread out with space-around, and the
+   update action collapses to one more icon (its label stays in the tooltip).
+   Its container query keeps the label hidden below 5rem, so pinning the item to
+   the 2rem icon size turns T3's expanding pill into a round icon. */
+:root[data-t3m-dock="floating"]
+  [data-slot="sidebar-footer"]
+  [data-slot="sidebar-menu"] {
+  justify-content: space-around !important;
+}
+
+:root[data-t3m-dock="floating"]
+  [data-slot="sidebar-footer"]
+  [data-slot="sidebar-menu"]
+  > * {
+  margin-inline: 0 !important;
+}
+
+:root[data-t3m-dock="floating"]
+  [data-slot="sidebar-footer"]
+  [data-sidebar-update] {
+  flex: 0 0 auto !important;
+  width: 2rem !important;
+  min-width: 2rem !important;
+}
+
 /* Floating bottom-right dock: the player sits above T3's sidebar footer
    actions, which stay React-managed in place and are only repositioned with
    CSS. With no data-t3m-dock attribute T3's native layout is left untouched. */
