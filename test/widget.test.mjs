@@ -1100,3 +1100,13 @@ test("widget CSS turns T3's provider update notice into an animated status line 
     /prefers-reduced-motion: reduce\)[\s\S]*group\/provider-update[^{]*\{\s*transition:\s*none\s*!important/,
   );
 });
+
+test("widget CSS hides T3's inline undo hint in the dock actions row", () => {
+  const rule = widgetCssRules().find((entry) =>
+    entry.selector.includes('[data-slot="sidebar-menu-item"]:has('),
+  );
+  assert.ok(rule, "missing undo hint rule");
+  assert.ok(rule.selector.startsWith(":root[data-t3m-dock]"));
+  assert.match(rule.selector, /\[class~="flex-row-reverse"\]\[class~="h-6"\]/);
+  assert.match(rule.body, /display:\s*none\s*!important/);
+});

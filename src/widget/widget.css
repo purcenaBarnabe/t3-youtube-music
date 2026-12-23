@@ -28,6 +28,18 @@
   margin-inline-end: auto !important;
 }
 
+/* Hide T3's inline undo hint ("Settled, ⌘Z to undo") in the actions row.
+   The undo shortcut keeps working and T3 still announces the action to
+   screen readers through its live region. */
+:root[data-t3m-dock]
+  [data-slot="sidebar-footer"]
+  [data-slot="sidebar-menu"]
+  > [data-slot="sidebar-menu-item"]:has(
+    > [class~="flex-row-reverse"][class~="h-6"]
+  ) {
+  display: none !important;
+}
+
 /* In the floating card the actions spread out with space-between, and the
    update action collapses to one more icon (its label stays in the tooltip).
    Its container query keeps the label hidden below 5rem, so pinning the item to
