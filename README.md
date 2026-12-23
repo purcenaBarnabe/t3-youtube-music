@@ -9,7 +9,7 @@ On macOS it controls a YouTube Music tab in your own Google Chrome profile throu
 ## How it works
 
 - `scripts/build.mjs` copies only T3 Code's web client out of the installed `app.asar` into the git-ignored `dist/` folder and injects the widget files (`music/widget.css`, `music/config.js`, `music/widget.js`) into `dist/index.html`. The installed app, updater and settings are never modified.
-- `src/widget/` docks the mini-player and T3's sidebar footer actions (Settings, Pull requests, Issues, Usage and the update button) in a floating card at the bottom-right corner of the app when there is room beside the chat composer, shrinking the card down to 240px wide as space gets tighter, and otherwise (narrow windows and T3's mobile sheet below 768px) places them at the bottom of T3's left sidebar like T3's own footer. It follows the sidebar theme variables, survives React remounts, reverses the action order so the update action (when present) comes first, spreads the actions evenly across the floating card, and polls the local bridge.
+- `src/widget/` docks the mini-player and T3's sidebar footer actions (Settings, Pull requests, Issues, Usage and the update button) in a floating card at the bottom-right corner of the app when there is room beside the chat composer, shrinking the card down to 240px wide as space gets tighter, and otherwise (narrow windows and T3's mobile sheet below 768px) places them at the bottom of T3's left sidebar like T3's own footer. It follows the sidebar theme variables, survives React remounts, reverses the action order so the update action (when present) comes first, spreads the actions evenly across the floating card, and polls the local bridge. The progress bar advances locally between polls, and hovering it shows a thumb and a `current / total` time tooltip.
 - `src/bridge/` is a loopback-only Node helper (`127.0.0.1`, default port `47823`) guarded by a per-install secret stored at `~/.config/t3-music/bridge.json` (mode `600`). It reads player state and clicks the known playback controls. The widget only talks to this local bridge.
 
 ## Requirements
@@ -222,7 +222,7 @@ src/shared/                   config, secret and artwork allowlist
 test/                         node:test unit tests (injected fakes only)
 ```
 
-Tests cover the real installed `app.asar` build (when present), synthetic asar extraction and secret reuse, safe output replacement, widget mount/remount/theme/controls/progress/artwork allowlist/error retry, bridge host/origin/secret/command validation, YouTube Music DOM extraction and controls, isolated Chrome driver routing, personal Chrome AppleScript argv handling, tab discovery/activation, click and keyboard fallback controls, setup error retry and driver selection. Unit tests never run real AppleScript or Chrome.
+Tests cover the real installed `app.asar` build (when present), synthetic asar extraction and secret reuse, safe output replacement, widget mount/remount/theme/controls/live progress/hover time tooltip/request timeout/artwork allowlist/error retry, bridge host/origin/secret/command validation, YouTube Music DOM extraction and controls, isolated Chrome driver routing, personal Chrome AppleScript argv handling, tab discovery/activation, click and keyboard fallback controls, setup error retry and driver selection. Unit tests never run real AppleScript or Chrome.
 
 ## License
 

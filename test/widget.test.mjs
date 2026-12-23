@@ -147,6 +147,43 @@ function ruleBody(rules, selector) {
   return rule.body;
 }
 
+function scaleXOf(element) {
+  const match = /^scaleX\((.+)\)$/.exec(element.style.transform);
+  assert.ok(match, `unexpected transform: ${element.style.transform}`);
+  return Number(match[1]);
+}
+
+function stubClock(window, start = 1000) {
+  let now = start;
+  let nextId = 1;
+  const frames = new Map();
+  Object.defineProperty(window.performance, "now", {
+    configurable: true,
+    value: () => now,
+  });
+  window.requestAnimationFrame = (callback) => {
+    const id = nextId++;
+    frames.set(id, callback);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => {
+    frames.delete(id);
+  };
+  return {
+    advance(ms) {
+      now += ms;
+    },
+    flushFrame() {
+      const batch = Array.from(frames.values());
+      frames.clear();
+      for (const callback of batch) callback(now);
+    },
+    pending() {
+      return frames.size;
+    },
+  };
+}
+
 function stubPlacement(window, options = {}) {
   const viewport = {
     width: 1200,
@@ -279,7 +316,7 @@ test("widget lazily opens on click, renders metadata/controls/progress and sends
   assert.ok(image);
   assert.equal(image.getAttribute("src"), artworkUrl);
   const fill = root.querySelector(".t3m-progress-fill");
-  assert.equal(fill.style.transform, "scaleX(0.25)");
+  assert.ok(Math.abs(scaleXOf(fill) - 0.25) < 0.01);
   assert.ok(
     root.querySelector(".t3m-progress").getAttribute("aria-hidden") === "true",
   );
@@ -1109,4 +1146,373 @@ test("widget CSS hides T3's inline undo hint in the dock actions row", () => {
   assert.ok(rule.selector.startsWith(":root[data-t3m-dock]"));
   assert.match(rule.selector, /\[class~="flex-row-reverse"\]\[class~="h-6"\]/);
   assert.match(rule.body, /display:\s*none\s*!important/);
+});
+
+test("widget renders the progress track, thumb and formatted tooltip", async (t) => {
+  const { document, bridge } = setup(t);
+  const root = rootOf(document);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+
+  bridge.setState({
+    phase: "track",
+    track: {
+      name: "Song One",
+      artist: "Artist One",
+      isPlaying: false,
+      positionMs: 88000,
+      durationMs: 218000,
+    },
+  });
+  await waitFor(
+    () =>
+      root.querySelector(".t3m-progress-tooltip")?.textContent ===
+      "1:28 / 3:38",
+  );
+  const track = root.querySelector(".t3m-progress-track");
+  assert.ok(track);
+  assert.equal(track.getAttribute("aria-hidden"), "true");
+  const progress = track.querySelector(".t3m-progress");
+  assert.ok(progress);
+  assert.equal(progress.getAttribute("aria-hidden"), "true");
+  const thumb = track.querySelector(".t3m-progress-thumb");
+  const tooltip = track.querySelector(".t3m-progress-tooltip");
+  assert.ok(thumb);
+  assert.ok(tooltip);
+  assert.equal(thumb.getAttribute("aria-hidden"), "true");
+  assert.equal(tooltip.getAttribute("aria-hidden"), "true");
+  const thumbLeft = parseFloat(thumb.style.left);
+  assert.ok(thumbLeft > 40.36 && thumbLeft < 40.38, `thumb left ${thumbLeft}`);
+  assert.ok(Math.abs(parseFloat(tooltip.style.left) - thumbLeft) < 0.001);
+
+  const cases = [
+    [{ positionMs: 0, durationMs: 0 }, "0:00 / 0:00"],
+    [{ positionMs: -5000, durationMs: Number.NaN }, "0:00 / 0:00"],
+    [{ positionMs: 3725000, durationMs: 3725000 }, "1:02:05 / 1:02:05"],
+  ];
+  for (const [time, expected] of cases) {
+    bridge.setState({
+      phase: "track",
+      track: {
+        name: "Song One",
+        artist: "Artist One",
+        isPlaying: false,
+        ...time,
+      },
+    });
+    await waitFor(
+      () =>
+        root.querySelector(".t3m-progress-tooltip")?.textContent === expected,
+    );
+  }
+});
+
+test("widget advances progress and tooltip live with the playback clock", async (t) => {
+  let clock;
+  const { document, bridge } = setup(t, {
+    prepare(window) {
+      clock = stubClock(window, 1000);
+    },
+  });
+  const root = rootOf(document);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+
+  bridge.setState({
+    phase: "track",
+    track: {
+      name: "Song One",
+      artist: "Artist One",
+      isPlaying: true,
+      positionMs: 88000,
+      durationMs: 218000,
+    },
+  });
+  await waitFor(
+    () =>
+      root.querySelector(".t3m-progress-tooltip")?.textContent ===
+      "1:28 / 3:38",
+  );
+  clock.flushFrame();
+  assert.equal(clock.pending(), 1, "one playback tick is scheduled");
+
+  clock.advance(2000);
+  clock.flushFrame();
+  assert.equal(
+    root.querySelector(".t3m-progress-tooltip").textContent,
+    "1:30 / 3:38",
+  );
+  const fill = root.querySelector(".t3m-progress-fill");
+  assert.ok(Math.abs(scaleXOf(fill) - 90000 / 218000) < 0.001);
+  assert.equal(clock.pending(), 1, "no duplicate tick loops");
+
+  bridge.setState({
+    phase: "track",
+    track: {
+      name: "Song One",
+      artist: "Artist One",
+      isPlaying: false,
+      positionMs: 90000,
+      durationMs: 218000,
+    },
+  });
+  await waitFor(
+    () =>
+      root
+        .querySelector('[data-t3m-command="playpause"]')
+        ?.getAttribute("aria-label") === "Play",
+  );
+  assert.equal(
+    root.querySelector(".t3m-progress-tooltip").textContent,
+    "1:30 / 3:38",
+  );
+  // Flush any placement frame queued by the rebuild; the tick must be gone.
+  clock.flushFrame();
+  assert.equal(clock.pending(), 0, "ticking stops while paused");
+  const thumbLeft = parseFloat(
+    root.querySelector(".t3m-progress-thumb").style.left,
+  );
+  assert.ok(
+    Math.abs(thumbLeft - (90000 / 218000) * 100) < 0.01,
+    `thumb left ${thumbLeft}`,
+  );
+});
+
+test("widget stops ticking when unmounted and resumes after remount", async (t) => {
+  let clock;
+  const { document, bridge } = setup(t, {
+    prepare(window) {
+      clock = stubClock(window, 1000);
+    },
+  });
+  const root = rootOf(document);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+  bridge.setState({
+    phase: "track",
+    track: {
+      name: "Song One",
+      artist: "Artist One",
+      isPlaying: true,
+      positionMs: 10000,
+      durationMs: 60000,
+    },
+  });
+  await waitFor(
+    () =>
+      root.querySelector(".t3m-progress-tooltip")?.textContent ===
+      "0:10 / 1:00",
+  );
+  clock.flushFrame();
+  assert.equal(clock.pending(), 1);
+
+  root.remove();
+  clock.flushFrame();
+  assert.equal(clock.pending(), 0, "unmounted widget stops ticking");
+  await waitFor(() => root.isConnected);
+  clock.flushFrame();
+  assert.equal(clock.pending(), 1, "remounted widget resumes ticking");
+});
+
+test("widget keeps small backward drift and resets the clock on track change", async (t) => {
+  let clock;
+  const { document, bridge } = setup(t, {
+    prepare(window) {
+      clock = stubClock(window, 1000);
+    },
+  });
+  const root = rootOf(document);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+  const trackState = (overrides = {}) => ({
+    phase: "track",
+    track: {
+      name: "Song One",
+      artist: "Artist One",
+      isPlaying: true,
+      positionMs: 88000,
+      durationMs: 218000,
+      ...overrides,
+    },
+  });
+
+  bridge.setState(trackState());
+  await waitFor(
+    () =>
+      root.querySelector(".t3m-progress-tooltip")?.textContent ===
+      "1:28 / 3:38",
+  );
+  clock.flushFrame();
+
+  // 2s later the clock predicts 1:30; the bridge reports 89s (1s behind).
+  clock.advance(2000);
+  let callsBefore = bridge.calls.length;
+  bridge.setState(trackState({ positionMs: 89000 }));
+  await waitFor(() => bridge.calls.length >= callsBefore + 2);
+  clock.flushFrame();
+  assert.equal(
+    root.querySelector(".t3m-progress-tooltip").textContent,
+    "1:30 / 3:38",
+  );
+
+  // A small step ahead of the predicted value moves the clock forward.
+  callsBefore = bridge.calls.length;
+  bridge.setState(trackState({ positionMs: 91300 }));
+  await waitFor(() => bridge.calls.length >= callsBefore + 2);
+  clock.flushFrame();
+  assert.equal(
+    root.querySelector(".t3m-progress-tooltip").textContent,
+    "1:31 / 3:38",
+  );
+
+  // A new track resets the clock to its reported position.
+  callsBefore = bridge.calls.length;
+  bridge.setState(trackState({ name: "Song Two", positionMs: 5000 }));
+  await waitFor(() => bridge.calls.length >= callsBefore + 2);
+  await waitFor(
+    () => root.querySelector(".t3m-title")?.textContent === "Song Two",
+  );
+  clock.flushFrame();
+  assert.equal(
+    root.querySelector(".t3m-progress-tooltip").textContent,
+    "0:05 / 3:38",
+  );
+  clock.advance(1000);
+  clock.flushFrame();
+  assert.equal(
+    root.querySelector(".t3m-progress-tooltip").textContent,
+    "0:06 / 3:38",
+  );
+});
+
+test("widget aborts a hung request after the timeout and keeps polling", async (t) => {
+  const bridge = createMockBridge();
+  const realFetch = bridge.fetch;
+  let hangFirst = true;
+  let sawSignal = false;
+  let aborted = 0;
+  bridge.fetch = (url, options = {}) => {
+    if (!hangFirst) return realFetch(url, options);
+    hangFirst = false;
+    sawSignal = Boolean(options.signal);
+    return new Promise((resolve, reject) => {
+      if (!options.signal) return;
+      options.signal.addEventListener("abort", () => {
+        aborted += 1;
+        reject(new Error("aborted"));
+      });
+    });
+  };
+  const { document } = setup(t, {
+    bridge,
+    prepare(window) {
+      const realSetTimeout = window.setTimeout.bind(window);
+      window.setTimeout = (callback, delay, ...args) =>
+        realSetTimeout(callback, delay === 8000 ? 20 : delay, ...args);
+    },
+  });
+  const root = rootOf(document);
+  await waitFor(() => aborted === 1);
+  assert.equal(sawSignal, true);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+  await waitFor(
+    () => bridge.calls.filter((call) => call.path === "/state").length >= 2,
+  );
+  assert.equal(aborted, 1);
+});
+
+test("widget clamps the tooltip inside the progress bar edges", async (t) => {
+  const { document, bridge } = setup(t);
+  const root = rootOf(document);
+  await waitFor(() => !root.hidden && root.querySelector(".t3m-slim-row"));
+
+  bridge.setState({
+    phase: "track",
+    track: {
+      name: "Song One",
+      artist: "Artist One",
+      isPlaying: false,
+      positionMs: 216000,
+      durationMs: 218000,
+    },
+  });
+  await waitFor(
+    () =>
+      root.querySelector(".t3m-progress-tooltip")?.textContent ===
+      "3:36 / 3:38",
+  );
+  const track = root.querySelector(".t3m-progress-track");
+  const tooltip = root.querySelector(".t3m-progress-tooltip");
+  // Without layout (zero widths) the tooltip stays centered on the thumb.
+  assert.equal(tooltip.style.left, "99.083%");
+
+  track.getBoundingClientRect = () => ({
+    width: 300,
+    height: 14,
+    left: 0,
+    right: 300,
+    top: 0,
+    bottom: 14,
+  });
+  tooltip.getBoundingClientRect = () => ({
+    width: 80,
+    height: 18,
+    left: 0,
+    right: 80,
+    top: 0,
+    bottom: 18,
+  });
+  await waitFor(() => tooltip.style.left === "86.667%");
+
+  bridge.setState({
+    phase: "track",
+    track: {
+      name: "Song One",
+      artist: "Artist One",
+      isPlaying: false,
+      positionMs: 1000,
+      durationMs: 218000,
+    },
+  });
+  await waitFor(
+    () =>
+      root.querySelector(".t3m-progress-tooltip")?.textContent ===
+        "0:01 / 3:38" &&
+      root.querySelector(".t3m-progress-tooltip").style.left === "13.333%",
+  );
+});
+
+test("widget CSS reveals the progress thumb and tooltip on hover without fill transition", () => {
+  const rules = widgetCssRules();
+  const track = ruleBody(rules, ".t3m-progress-track");
+  assert.match(track, /position:\s*relative/);
+  assert.match(track, /padding:\s*6px 0/);
+  assert.match(track, /margin:\s*-6px 0/);
+  assert.match(ruleBody(rules, ".t3m-progress"), /overflow:\s*hidden/);
+  assert.doesNotMatch(ruleBody(rules, ".t3m-progress-fill"), /transition/);
+
+  const thumb = ruleBody(rules, ".t3m-progress-thumb");
+  assert.match(thumb, /opacity:\s*0/);
+  assert.match(thumb, /transform:\s*translate\(-50%,\s*-50%\)/);
+  assert.match(thumb, /transition:\s*opacity 120ms/);
+  assert.match(thumb, /pointer-events:\s*none/);
+
+  const tooltip = ruleBody(rules, ".t3m-progress-tooltip");
+  assert.match(tooltip, /font-variant-numeric:\s*tabular-nums/);
+  assert.match(tooltip, /white-space:\s*nowrap/);
+  assert.match(tooltip, /pointer-events:\s*none/);
+  assert.match(tooltip, /opacity:\s*0/);
+  assert.match(tooltip, /transform:\s*translateX\(-50%\)/);
+  assert.match(tooltip, /transition:\s*opacity 120ms/);
+  assert.match(tooltip, /z-index:\s*\d+/);
+
+  const hover = ruleBody(
+    rules,
+    ".t3m-progress-track:hover .t3m-progress-thumb, .t3m-progress-track:hover .t3m-progress-tooltip",
+  );
+  assert.match(hover, /opacity:\s*1/);
+
+  const reducedMotion = WIDGET_CSS.match(
+    /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*)\}\s*$/,
+  );
+  assert.ok(reducedMotion);
+  assert.match(reducedMotion[1], /\.t3m-progress-thumb/);
+  assert.match(reducedMotion[1], /\.t3m-progress-tooltip/);
+  assert.match(reducedMotion[1], /transition:\s*none/);
 });

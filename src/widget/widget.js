@@ -38,6 +38,40 @@
   const DOCK_HYSTERESIS_CLEARANCE = 16;
   const DEFAULT_DOCK_HEIGHT = 88;
   const DOCK_WIDTHS = [320, 312, 304, 296, 288, 280, 272, 264, 256, 248, 240];
+  const REQUEST_TIMEOUT_MS = 8000;
+  const PROGRESS_DRIFT_MS = 1500;
+  const TICK_FALLBACK_MS = 250;
+
+  function nowMs() {
+    const performance = globalThis.performance;
+    if (performance && typeof performance.now === "function") {
+      return performance.now();
+    }
+    return Date.now();
+  }
+
+  function formatTime(ms) {
+    const value = Number(ms);
+    if (!Number.isFinite(value) || value <= 0) return "0:00";
+    const totalSeconds = Math.floor(value / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    const paddedSeconds = String(seconds).padStart(2, "0");
+    if (hours > 0) {
+      return `${hours}:${String(minutes).padStart(2, "0")}:${paddedSeconds}`;
+    }
+    return `${minutes}:${paddedSeconds}`;
+  }
+
+  function clampTooltipPercent(fraction, trackWidth, tooltipWidth) {
+    if (!(trackWidth > 0) || !(tooltipWidth > 0)) return fraction * 100;
+    if (tooltipWidth >= trackWidth) return 50;
+    const half = tooltipWidth / 2;
+    const center = fraction * trackWidth;
+    const clamped = Math.min(Math.max(center, half), trackWidth - half);
+    return (clamped / trackWidth) * 100;
+  }
 
   function sanitizeArtworkUrl(raw) {
     if (typeof raw !== "string" || raw.trim() === "") return null;
@@ -62,6 +96,14 @@
   let snapshot = null;
   let lastRenderKey = null;
   let progressFill = null;
+  let progressTrack = null;
+  let progressThumb = null;
+  let progressTooltip = null;
+  let playbackClock = null;
+  let tickPending = false;
+  let tickHandle = null;
+  let tickIsTimeout = false;
+  let tickToken = 0;
   let failedArtworkUrl = null;
   let refreshing = false;
   let mountScheduled = false;
@@ -331,13 +373,28 @@
     container.appendChild(row);
 
     progressFill = null;
+    progressTrack = null;
+    progressThumb = null;
+    progressTooltip = null;
     if (track) {
+      const trackNode = element("div", "t3m-progress-track");
+      trackNode.setAttribute("aria-hidden", "true");
       const progress = element("div", "t3m-progress");
       progress.setAttribute("aria-hidden", "true");
       const fill = element("div", "t3m-progress-fill");
       progress.appendChild(fill);
-      container.appendChild(progress);
+      const thumb = element("div", "t3m-progress-thumb");
+      thumb.setAttribute("aria-hidden", "true");
+      const tooltip = element("div", "t3m-progress-tooltip");
+      tooltip.setAttribute("aria-hidden", "true");
+      trackNode.appendChild(progress);
+      trackNode.appendChild(thumb);
+      trackNode.appendChild(tooltip);
+      container.appendChild(trackNode);
       progressFill = fill;
+      progressTrack = trackNode;
+      progressThumb = thumb;
+      progressTooltip = tooltip;
     }
     return container;
   }
@@ -364,15 +421,131 @@
     ].join("\u0000");
   }
 
+  function clockPositionAt(clock, now) {
+    if (!clock.playing) return clock.positionMs;
+    const elapsed = Math.max(0, now - clock.at);
+    return Math.min(clock.positionMs + elapsed, clock.durationMs);
+  }
+
+  function currentPositionMs() {
+    if (!playbackClock) {
+      const track =
+        snapshot && snapshot.phase === "track" ? snapshot.track : null;
+      return track ? track.positionMs : 0;
+    }
+    return clockPositionAt(playbackClock, nowMs());
+  }
+
+  function updateClock(state) {
+    if (!state || state.phase !== "track" || !state.track) {
+      playbackClock = null;
+      return;
+    }
+    const track = state.track;
+    const now = nowMs();
+    const reported = track.positionMs;
+    if (playbackClock) {
+      const predicted = clockPositionAt(playbackClock, now);
+      const sameTrack =
+        playbackClock.name === track.name &&
+        playbackClock.artist === track.artist &&
+        playbackClock.durationMs === track.durationMs &&
+        playbackClock.playing === track.isPlaying;
+      if (sameTrack && Math.abs(reported - predicted) <= PROGRESS_DRIFT_MS) {
+        if (reported > predicted) {
+          playbackClock = { ...playbackClock, positionMs: reported, at: now };
+        }
+        return;
+      }
+    }
+    playbackClock = {
+      name: track.name,
+      artist: track.artist,
+      positionMs: reported,
+      durationMs: track.durationMs,
+      playing: track.isPlaying,
+      at: now,
+    };
+  }
+
+  function shouldTick() {
+    return Boolean(
+      playbackClock &&
+      playbackClock.playing &&
+      snapshot &&
+      snapshot.phase === "track" &&
+      root &&
+      !root.hidden &&
+      root.isConnected &&
+      typeof document !== "undefined" &&
+      document &&
+      document.visibilityState !== "hidden",
+    );
+  }
+
+  function scheduleTick() {
+    if (tickPending) return;
+    tickPending = true;
+    const token = ++tickToken;
+    const run = () => {
+      if (token !== tickToken) return;
+      tickPending = false;
+      tickHandle = null;
+      if (!shouldTick()) return;
+      updateProgress();
+      scheduleTick();
+    };
+    if (typeof globalThis.requestAnimationFrame === "function") {
+      tickIsTimeout = false;
+      tickHandle = globalThis.requestAnimationFrame(run);
+    } else {
+      tickIsTimeout = true;
+      tickHandle = setTimeout(run, TICK_FALLBACK_MS);
+    }
+  }
+
+  function cancelTick() {
+    if (!tickPending) return;
+    tickPending = false;
+    tickToken += 1;
+    if (tickIsTimeout) {
+      clearTimeout(tickHandle);
+    } else if (typeof globalThis.cancelAnimationFrame === "function") {
+      globalThis.cancelAnimationFrame(tickHandle);
+    }
+    tickHandle = null;
+  }
+
+  function syncTicking() {
+    if (shouldTick()) scheduleTick();
+    else cancelTick();
+  }
+
   function updateProgress() {
     if (!progressFill) return;
     const track =
       snapshot && snapshot.phase === "track" ? snapshot.track : null;
-    const progress =
-      track && track.durationMs > 0
-        ? Math.min(Math.max(track.positionMs / track.durationMs, 0), 1)
+    const durationMs = track ? track.durationMs : 0;
+    const positionMs = currentPositionMs();
+    const fraction =
+      durationMs > 0 ? Math.min(Math.max(positionMs / durationMs, 0), 1) : 0;
+    progressFill.style.transform = `scaleX(${Math.round(fraction * 1e4) / 1e4})`;
+    if (progressThumb) {
+      progressThumb.style.left = `${Math.round(fraction * 1e5) / 1e3}%`;
+    }
+    if (progressTooltip) {
+      progressTooltip.textContent = `${formatTime(positionMs)} / ${formatTime(durationMs)}`;
+      const trackWidth = progressTrack
+        ? progressTrack.getBoundingClientRect().width
         : 0;
-    progressFill.style.transform = `scaleX(${progress})`;
+      const tooltipWidth = progressTooltip.getBoundingClientRect().width;
+      const leftPercent = clampTooltipPercent(
+        fraction,
+        trackWidth,
+        tooltipWidth,
+      );
+      progressTooltip.style.left = `${Math.round(leftPercent * 1000) / 1000}%`;
+    }
   }
 
   function remeasureFooterIfVisibilityChanged(wasHidden) {
@@ -388,6 +561,10 @@
       if (root.childNodes.length > 0) root.replaceChildren();
       lastRenderKey = null;
       progressFill = null;
+      progressTrack = null;
+      progressThumb = null;
+      progressTooltip = null;
+      syncTicking();
       remeasureFooterIfVisibilityChanged(wasHidden);
       if (!wasHidden) scheduleDockPlacement();
       return;
@@ -399,6 +576,9 @@
       lastRenderKey = key;
       rebuilt = true;
       progressFill = null;
+      progressTrack = null;
+      progressThumb = null;
+      progressTooltip = null;
       let content;
       if (snapshot.phase === "closed") {
         content = buildSlimRow("Open YouTube Music", { command: "open" });
@@ -421,10 +601,12 @@
     remeasureFooterIfVisibilityChanged(wasHidden);
     if (wasHidden || rebuilt) scheduleDockPlacement();
     updateProgress();
+    syncTicking();
   }
 
   function setSnapshot(next) {
     snapshot = normalizeState(next);
+    updateClock(snapshot);
     render();
   }
 
@@ -662,6 +844,7 @@
     const footer = findFooter();
     if (!footer || !footer.parentNode) {
       if (root && root.isConnected) root.remove();
+      syncTicking();
       return;
     }
     if (!root) root = createRoot();
@@ -673,6 +856,7 @@
     }
     observeFooter(footer);
     scheduleDockPlacement();
+    syncTicking();
   }
 
   function scheduleMount() {
@@ -711,17 +895,30 @@
       Accept: "application/json",
       ...(options.headers || {}),
     };
-    const response = await fetch(`${BRIDGE_BASE}${path}`, {
-      ...options,
-      headers,
-      credentials: "omit",
-      cache: "no-store",
-      mode: "cors",
-    });
-    if (!response.ok) {
-      throw new Error(`Bridge request failed with HTTP ${response.status}`);
+    const controller =
+      typeof globalThis.AbortController === "function"
+        ? new globalThis.AbortController()
+        : null;
+    let timeoutId = null;
+    if (controller) {
+      timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     }
-    return response.json();
+    try {
+      const response = await fetch(`${BRIDGE_BASE}${path}`, {
+        ...options,
+        headers,
+        credentials: "omit",
+        cache: "no-store",
+        mode: "cors",
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      if (!response.ok) {
+        throw new Error(`Bridge request failed with HTTP ${response.status}`);
+      }
+      return await response.json();
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
+    }
   }
 
   async function refresh() {
@@ -768,6 +965,7 @@
     }, POLL_MS);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "hidden") void refresh();
+      syncTicking();
     });
   }
 
