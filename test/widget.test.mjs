@@ -612,7 +612,7 @@ test("widget CSS docks the player and sidebar actions at the bottom-right with r
     rules,
     ':root[data-t3m-dock="floating"] [data-slot="sidebar-footer"] [data-slot="sidebar-menu"]',
   );
-  assert.match(floatingMenu, /justify-content:\s*space-around\s*!important/);
+  assert.match(floatingMenu, /justify-content:\s*space-between\s*!important/);
   const floatingItems = ruleBody(
     rules,
     ':root[data-t3m-dock="floating"] [data-slot="sidebar-footer"] [data-slot="sidebar-menu"] > *',

@@ -28,14 +28,14 @@
   margin-inline-end: auto !important;
 }
 
-/* In the floating card the actions spread out with space-around, and the
+/* In the floating card the actions spread out with space-between, and the
    update action collapses to one more icon (its label stays in the tooltip).
    Its container query keeps the label hidden below 5rem, so pinning the item to
    the 2rem icon size turns T3's expanding pill into a round icon. */
 :root[data-t3m-dock="floating"]
   [data-slot="sidebar-footer"]
   [data-slot="sidebar-menu"] {
-  justify-content: space-around !important;
+  justify-content: space-between !important;
 }
 
 :root[data-t3m-dock="floating"]
