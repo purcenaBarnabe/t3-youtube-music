@@ -1049,3 +1049,38 @@ test("widget re-checks placement when the composer or footer resizes", (t) => {
   placement.flushFrame();
   assert.equal(docEl.dataset.t3mDock, "sidebar");
 });
+
+test("widget CSS turns T3's provider update notice into an animated status line in the floating card", () => {
+  const rules = widgetCssRules();
+  const notice =
+    ':root[data-t3m-dock="floating"] [data-slot="sidebar-footer"] [class~="group/provider-update"]';
+  const base = ruleBody(rules, notice);
+  assert.match(base, /interpolate-size:\s*allow-keywords/);
+  assert.match(base, /margin:\s*0\s*!important/);
+  assert.match(base, /translate:\s*none\s*!important/);
+  assert.match(base, /height 220ms/);
+  assert.match(
+    WIDGET_CSS,
+    /@starting-style\s*\{[^}]*group\/provider-update[^}]*\{[^}]*height:\s*0/,
+  );
+  const exiting = ruleBody(rules, `${notice}[class~="opacity-0"]`);
+  assert.match(exiting, /height:\s*0\s*!important/);
+  assert.match(exiting, /margin-bottom:\s*-0\.5rem\s*!important/);
+  const neutral = ruleBody(
+    rules,
+    `${notice}[class~="bg-sidebar-control-surface"]`,
+  );
+  assert.match(neutral, /background:\s*transparent\s*!important/);
+  assert.ok(
+    rules.every(
+      (rule) =>
+        !rule.selector.includes("group/provider-update") ||
+        rule.selector.includes(':root[data-t3m-dock="floating"]'),
+    ),
+    "provider notice overrides only apply to the floating card",
+  );
+  assert.match(
+    WIDGET_CSS,
+    /prefers-reduced-motion: reduce\)[\s\S]*group\/provider-update[^{]*\{\s*transition:\s*none\s*!important/,
+  );
+});

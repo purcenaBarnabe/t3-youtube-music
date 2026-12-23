@@ -57,6 +57,76 @@
   backdrop-filter: blur(16px) saturate(1.2);
 }
 
+/* T3's provider update notice ("Updating Codex"). Inside the floating card it
+   becomes a slim status line flush with the actions row instead of an inset
+   chip, and it grows/collapses its height so the card resizes smoothly instead
+   of popping. Warning and error tones keep T3's tinted background. */
+:root[data-t3m-dock="floating"]
+  [data-slot="sidebar-footer"]
+  [class~="group/provider-update"] {
+  interpolate-size: allow-keywords;
+  height: auto;
+  min-height: 0 !important;
+  margin: 0 !important;
+  border-radius: 0.375rem !important;
+  translate: none !important;
+  transition:
+    height 220ms cubic-bezier(0.2, 0, 0, 1),
+    margin 220ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 180ms ease,
+    color 120ms ease !important;
+}
+
+@starting-style {
+  :root[data-t3m-dock="floating"]
+    [data-slot="sidebar-footer"]
+    [class~="group/provider-update"] {
+    height: 0;
+    margin-bottom: -0.5rem !important;
+    opacity: 0;
+  }
+}
+
+/* T3 marks the notice opacity-0 for 180ms before unmounting it: collapse it
+   (including the footer's 0.5rem row gap) so the card shrinks without a jump. */
+:root[data-t3m-dock="floating"]
+  [data-slot="sidebar-footer"]
+  [class~="group/provider-update"][class~="opacity-0"] {
+  height: 0 !important;
+  margin-bottom: -0.5rem !important;
+}
+
+:root[data-t3m-dock="floating"]
+  [data-slot="sidebar-footer"]
+  [class~="group/provider-update"][class~="bg-sidebar-control-surface"] {
+  background: transparent !important;
+  color: var(--sidebar-muted-foreground, inherit) !important;
+}
+
+:root[data-t3m-dock="floating"]
+  [data-slot="sidebar-footer"]
+  [class~="group/provider-update"][class~="bg-sidebar-control-surface"]:hover {
+  color: var(--sidebar-foreground, inherit) !important;
+}
+
+:root[data-t3m-dock="floating"]
+  [data-slot="sidebar-footer"]
+  [class~="group/provider-update"]
+  [data-provider-update-main] {
+  padding-inline: 0.25rem !important;
+}
+
+/* The auto-dismiss countdown fill becomes a hairline under the status line. */
+:root[data-t3m-dock="floating"]
+  [data-slot="sidebar-footer"]
+  [class~="group/provider-update"]
+  > [class~="origin-left"] {
+  top: auto !important;
+  height: 1px !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
 #t3-music-player {
   --t3m-foreground: var(
     --contrast-sidebar-foreground,
@@ -346,5 +416,11 @@
   .t3m-icon-button,
   .t3m-progress-fill {
     transition: none;
+  }
+
+  :root[data-t3m-dock="floating"]
+    [data-slot="sidebar-footer"]
+    [class~="group/provider-update"] {
+    transition: none !important;
   }
 }
