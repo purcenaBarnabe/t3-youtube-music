@@ -211,6 +211,13 @@
   backdrop-filter: blur(16px) saturate(1.2);
 }
 
+/* The progress tooltip hangs below the bar. Let it paint past the floating
+   card's bottom clip while hovered without changing the resting shadow clip. */
+:root[data-t3m-dock="floating"]
+  #t3-music-player:has(.t3m-progress-track:hover) {
+  clip-path: inset(-40px -40px -40px -40px) !important;
+}
+
 /* Sidebar placement: the player joins T3's footer in normal flow at the bottom
    of the left sidebar, like T3's own footer content. */
 :root[data-t3m-dock="sidebar"] #t3-music-player {

@@ -786,6 +786,28 @@ test("widget CSS clips the dock shadow at the player and footer shared edge", ()
   assert.match(hiddenFooter, /clip-path:\s*none\s*!important/);
 });
 
+test("widget CSS lets the progress tooltip overflow the floating player on hover", () => {
+  const rules = widgetCssRules();
+  const hoverClip = ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] #t3-music-player:has(.t3m-progress-track:hover)',
+  );
+  const clipPath = hoverClip.match(/clip-path:\s*([^;]+);/);
+  assert.ok(clipPath, "floating hover rule must override clip-path");
+  const value = clipPath[1].replace(/!important/, "").trim();
+  if (value !== "none") {
+    const inset = value.match(/^inset\((.+)\)$/);
+    assert.ok(inset, `unexpected clip-path: ${value}`);
+    const parts = inset[1].trim().split(/\s+/);
+    const bottom = parts.length >= 3 ? parts[2] : parts[0];
+    assert.notEqual(
+      bottom,
+      "0",
+      "the bottom clip must open so the tooltip below the bar is visible",
+    );
+  }
+});
+
 test("widget re-measures the footer height when the player goes from hidden to visible", async (t) => {
   const observeCalls = [];
   const { document } = setup(t, {
