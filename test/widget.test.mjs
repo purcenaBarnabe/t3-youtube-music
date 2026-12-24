@@ -757,11 +757,18 @@ test("widget CSS clips the dock shadow at the player and footer shared edge", ()
     rules,
     ':root[data-t3m-dock="floating"] #t3-music-player',
   );
+  assert.match(playerFloating, /clip-path:\s*none\s*!important/);
+  assert.match(playerFloating, /box-shadow:\s*none\s*!important/);
+  assert.match(playerFloating, /border-bottom:\s*0\s*!important/);
+  const playerShadow = ruleBody(
+    rules,
+    ':root[data-t3m-dock="floating"] #t3-music-player::before',
+  );
+  assert.match(playerShadow, /box-shadow:\s*var\(--t3m-dock-shadow\)/);
   assert.match(
-    playerFloating,
+    playerShadow,
     /clip-path:\s*inset\(\s*-40px\s+-40px\s+0\s+-40px\s*\)/,
   );
-  assert.match(playerFloating, /border-bottom:\s*0\s*!important/);
   const footerFloating = ruleBody(
     rules,
     ':root[data-t3m-dock="floating"] [data-slot="sidebar-footer"]',
@@ -786,26 +793,15 @@ test("widget CSS clips the dock shadow at the player and footer shared edge", ()
   assert.match(hiddenFooter, /clip-path:\s*none\s*!important/);
 });
 
-test("widget CSS lets the progress tooltip overflow the floating player on hover", () => {
+test("widget CSS never clips the floating player so the tooltip shows", () => {
   const rules = widgetCssRules();
-  const hoverClip = ruleBody(
-    rules,
-    ':root[data-t3m-dock="floating"] #t3-music-player:has(.t3m-progress-track:hover)',
+  assert.equal(
+    rules.some((rule) =>
+      rule.selector.includes(":has(.t3m-progress-track:hover)"),
+    ),
+    false,
+    "hovering must not change the dock clip or shadow",
   );
-  const clipPath = hoverClip.match(/clip-path:\s*([^;]+);/);
-  assert.ok(clipPath, "floating hover rule must override clip-path");
-  const value = clipPath[1].replace(/!important/, "").trim();
-  if (value !== "none") {
-    const inset = value.match(/^inset\((.+)\)$/);
-    assert.ok(inset, `unexpected clip-path: ${value}`);
-    const parts = inset[1].trim().split(/\s+/);
-    const bottom = parts.length >= 3 ? parts[2] : parts[0];
-    assert.notEqual(
-      bottom,
-      "0",
-      "the bottom clip must open so the tooltip below the bar is visible",
-    );
-  }
 });
 
 test("widget re-measures the footer height when the player goes from hidden to visible", async (t) => {

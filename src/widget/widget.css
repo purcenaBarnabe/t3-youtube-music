@@ -205,17 +205,24 @@
   border-bottom: 0 !important;
   border-radius: var(--t3m-dock-radius) var(--t3m-dock-radius) 0 0 !important;
   background: var(--t3m-dock-surface) !important;
-  box-shadow: var(--t3m-dock-shadow) !important;
-  clip-path: inset(-40px -40px 0 -40px) !important;
+  box-shadow: none !important;
+  clip-path: none !important;
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   backdrop-filter: blur(16px) saturate(1.2);
 }
 
-/* The progress tooltip hangs below the bar. Let it paint past the floating
-   card's bottom clip while hovered without changing the resting shadow clip. */
-:root[data-t3m-dock="floating"]
-  #t3-music-player:has(.t3m-progress-track:hover) {
-  clip-path: inset(-40px -40px -40px -40px) !important;
+/* The dock shadow lives on a pseudo-element clipped at the shared edge with
+   the footer, so the player itself is never clipped and the progress tooltip
+   can hang below the bar without the shadow falling onto the footer. */
+:root[data-t3m-dock="floating"] #t3-music-player::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: var(--t3m-dock-shadow);
+  clip-path: inset(-40px -40px 0 -40px);
+  pointer-events: none;
 }
 
 /* Sidebar placement: the player joins T3's footer in normal flow at the bottom
