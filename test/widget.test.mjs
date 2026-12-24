@@ -884,7 +884,7 @@ test("widget keeps the dock offset in sync with the footer height", async (t) =>
   );
 });
 
-test("widget floats the dock at 320px when the composer is out of the way", (t) => {
+test("widget floats the dock at 280px when the composer is out of the way", (t) => {
   let placement;
   const { document } = setup(t, {
     prepare(window, doc) {
@@ -895,7 +895,7 @@ test("widget floats the dock at 320px when the composer is out of the way", (t) 
   placement.flushFrame();
   const docEl = document.documentElement;
   assert.equal(docEl.dataset.t3mDock, "floating");
-  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "320px");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "280px");
 });
 
 test("widget shrinks the floating dock to the largest width that clears the composer", (t) => {
@@ -950,7 +950,7 @@ test("widget places the dock in the sidebar below 768px", (t) => {
   window.dispatchEvent(new window.Event("resize"));
   placement.flushFrame();
   assert.equal(docEl.dataset.t3mDock, "floating");
-  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "320px");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "280px");
 });
 
 test("widget keeps sidebar placement until 16px clearance fits after a collision", (t) => {
@@ -1022,7 +1022,7 @@ test("widget ignores zero-size composers and falls back to the chat composer for
   assert.equal(document.documentElement.dataset.t3mDock, "floating");
   assert.equal(
     document.documentElement.style.getPropertyValue("--t3m-dock-width"),
-    "320px",
+    "280px",
   );
 
   let fallbackPlacement;

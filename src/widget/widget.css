@@ -1,6 +1,6 @@
 /* Styles mirror T3 sidebar tokens and the SpotifyMiniPlayer proportions. */
 :root {
-  --t3m-dock-width: 20rem;
+  --t3m-dock-width: 17.5rem;
   --t3m-dock-right: 0.75rem;
   --t3m-dock-bottom: 0.75rem;
   --t3m-dock-radius: 0.75rem;
@@ -79,7 +79,7 @@
   width: var(--t3m-dock-width) !important;
   max-width: calc(100vw - 1.5rem);
   margin: 0 !important;
-  padding: 0 var(--sidebar-content-inset, 0.5rem) 0.5rem !important;
+  padding: 0 var(--sidebar-content-inset, 0.5rem) 0.875rem !important;
   flex-direction: column !important;
   /* Matches T3's gap-2 so stacked footer rows (e.g. provider updates) breathe. */
   gap: 0.5rem !important;
@@ -192,6 +192,9 @@
 
 :root[data-t3m-dock="floating"] #t3-music-player {
   position: fixed !important;
+  /* With the footer padding below, the card matches the empty composer's
+     112px height. */
+  padding: 0.5rem 0 0.25rem !important;
   right: var(--t3m-dock-right) !important;
   bottom: calc(
     var(--t3m-dock-bottom) + var(--t3m-footer-height, 2.75rem)
