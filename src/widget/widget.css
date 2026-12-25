@@ -3,7 +3,7 @@
   --t3m-dock-width: 17.5rem;
   --t3m-dock-right: 0.75rem;
   --t3m-dock-bottom: 0.75rem;
-  --t3m-dock-radius: 0.75rem;
+  --t3m-dock-radius: 1rem;
   --t3m-dock-border: color-mix(
     in oklab,
     var(--sidebar-foreground, currentColor) 14%,
