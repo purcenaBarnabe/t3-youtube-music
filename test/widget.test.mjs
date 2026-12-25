@@ -898,6 +898,41 @@ test("widget floats the dock at 280px when the composer is out of the way", (t) 
   assert.equal(docEl.style.getPropertyValue("--t3m-dock-width"), "280px");
 });
 
+test("widget aligns the dock bottom with a composer near the viewport bottom", (t) => {
+  let placement;
+  const composerRect = { left: 16, right: 300, top: 668, bottom: 780 };
+  const { window, document } = setup(t, {
+    prepare(win, doc) {
+      placement = stubPlacement(win, { width: 1200, height: 800 });
+      const shell = addComposer(doc, {
+        left: 16,
+        right: 300,
+        top: 668,
+        bottom: 812,
+      });
+      const host = doc.createElement("div");
+      host.setAttribute("data-slot", "composer-host");
+      host.getBoundingClientRect = () => ({
+        ...composerRect,
+        width: composerRect.right - composerRect.left,
+        height: composerRect.bottom - composerRect.top,
+      });
+      shell.appendChild(host);
+    },
+  });
+  const docEl = document.documentElement;
+  placement.flushFrame();
+  assert.equal(docEl.dataset.t3mDock, "floating");
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-bottom"), "20px");
+
+  // A centered composer (empty thread) keeps the default margin.
+  composerRect.top = 344;
+  composerRect.bottom = 456;
+  window.dispatchEvent(new window.Event("resize"));
+  placement.flushFrame();
+  assert.equal(docEl.style.getPropertyValue("--t3m-dock-bottom"), "12px");
+});
+
 test("widget shrinks the floating dock to the largest width that clears the composer", (t) => {
   let placement;
   const { document } = setup(t, {

@@ -34,6 +34,10 @@
   ];
   const MOBILE_QUERY = "(max-width: 767px)";
   const DOCK_MARGIN = 12;
+  // Align the dock's bottom with a composer box that sits this close to the
+  // viewport bottom; otherwise keep DOCK_MARGIN.
+  const DOCK_ALIGN_MIN_GAP = 4;
+  const DOCK_ALIGN_MAX_GAP = 64;
   const DOCK_CLEARANCE = 8;
   const DOCK_HYSTERESIS_CLEARANCE = 16;
   const DEFAULT_DOCK_HEIGHT = 112;
@@ -111,6 +115,7 @@
   let measuredFooterHeight = 0;
   let dockMode = null;
   let dockWidth = null;
+  let dockBottom = null;
   let collisionSidebar = false;
   let placementScheduled = false;
 
@@ -731,14 +736,15 @@
     composerRects = [],
     isMobile = false,
     previousMode = null,
+    bottomOffset = DOCK_MARGIN,
   }) {
-    if (isMobile) return { mode: "sidebar", width: null };
+    if (isMobile) return { mode: "sidebar", width: null, bottom: null };
     const height =
       Number.isFinite(dockHeight) && dockHeight > 0
         ? dockHeight
         : DEFAULT_DOCK_HEIGHT;
     const right = viewportWidth - DOCK_MARGIN;
-    const bottom = viewportHeight - DOCK_MARGIN;
+    const bottom = viewportHeight - bottomOffset;
     const top = bottom - height;
     const maxWidth = viewportWidth - DOCK_MARGIN * 2;
     const clearance =
@@ -755,9 +761,9 @@
           bottom: rect.bottom + clearance,
         }),
       );
-      if (!blocked) return { mode: "floating", width };
+      if (!blocked) return { mode: "floating", width, bottom: bottomOffset };
     }
-    return { mode: "sidebar", width: null };
+    return { mode: "sidebar", width: null, bottom: null };
   }
 
   function findComposerElements() {
@@ -767,6 +773,33 @@
       elements = document.querySelectorAll("[data-chat-composer-form]");
     }
     return Array.from(elements);
+  }
+
+  // The visible composer box (T3's composer-host) without the context row that
+  // the shell also wraps.
+  function composerBoxRect(composer) {
+    const host =
+      typeof composer.querySelector === "function"
+        ? composer.querySelector('[data-slot="composer-host"]')
+        : null;
+    const rect = (host || composer).getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 ? rect : null;
+  }
+
+  function dockBottomOffset(composers, viewportHeight) {
+    let offset = DOCK_MARGIN;
+    let nearest = Infinity;
+    for (const composer of composers) {
+      const rect = composerBoxRect(composer);
+      if (!rect) continue;
+      const gap = viewportHeight - rect.bottom;
+      if (gap < DOCK_ALIGN_MIN_GAP || gap > DOCK_ALIGN_MAX_GAP) continue;
+      if (gap < nearest) {
+        nearest = gap;
+        offset = Math.round(gap * 100) / 100;
+      }
+    }
+    return offset;
   }
 
   function syncComposerObserver(composers) {
@@ -822,6 +855,7 @@
       composerRects,
       isMobile,
       previousMode: collisionSidebar ? "sidebar" : "floating",
+      bottomOffset: dockBottomOffset(composers, viewportHeight),
     });
     collisionSidebar = result.mode === "sidebar" && !isMobile;
     if (dockMode !== result.mode) {
@@ -834,9 +868,20 @@
         dockWidth = width;
         docEl.style.setProperty("--t3m-dock-width", width);
       }
-    } else if (dockWidth !== null) {
-      dockWidth = null;
-      docEl.style.removeProperty("--t3m-dock-width");
+      const bottom = `${result.bottom}px`;
+      if (dockBottom !== bottom) {
+        dockBottom = bottom;
+        docEl.style.setProperty("--t3m-dock-bottom", bottom);
+      }
+    } else {
+      if (dockWidth !== null) {
+        dockWidth = null;
+        docEl.style.removeProperty("--t3m-dock-width");
+      }
+      if (dockBottom !== null) {
+        dockBottom = null;
+        docEl.style.removeProperty("--t3m-dock-bottom");
+      }
     }
   }
 
